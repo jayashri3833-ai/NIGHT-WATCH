@@ -1,8 +1,9 @@
 import { PLAYER_CONFIG } from '../config.js';
-import { angleBetween, clamp } from '../utils/math.js';
+import { angleBetween, clamp, lerp } from '../utils/math.js';
 
 /**
- * Controls player movement, stamina/sprint, aiming, shooting, medkits, and camp/lantern actions.
+ * Controls player movement, stamina/sprint, aiming, shooting, medkits,
+ * animation state (idle/walk), and camp/lantern actions.
  */
 export class PlayerController {
   constructor() {
@@ -23,7 +24,10 @@ export class PlayerController {
     this.shootCooldown = 0;
     this.invulnTimer = 0;
     this.isSprinting = false;
+    this.isMoving = false;
+    this.moveSpeedRatio = 0;
     this.walkPhase = 0;
+    this.idlePhase = 0;
   }
 
   /**
@@ -44,10 +48,10 @@ export class PlayerController {
     // Aim toward pointer in logical canvas coordinates
     this.aimAngle = angleBetween(this.x, this.y, input.mouse.x, input.mouse.y);
 
-    // Movement & Sprint
+    // Movement & Sprint (WASD + Arrow keys)
     const move = input.getMovementVector();
-    const isMoving = move.x !== 0 || move.y !== 0;
-    const wantsSprint = isMoving && (input.isKeyDown('ShiftLeft') || input.isKeyDown('ShiftRight'));
+    const hasInput = move.x !== 0 || move.y !== 0;
+    const wantsSprint = hasInput && (input.isKeyDown('ShiftLeft') || input.isKeyDown('ShiftRight'));
 
     if (wantsSprint && this.stamina > 4) {
       this.isSprinting = true;
@@ -61,14 +65,36 @@ export class PlayerController {
       );
     }
 
-    const speed = PLAYER_CONFIG.walkSpeed * (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1);
-    this.vx = move.x * speed;
-    this.vy = move.y * speed;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
+    const maxSpeed = PLAYER_CONFIG.walkSpeed * (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1);
+    const targetVx = move.x * maxSpeed;
+    const targetVy = move.y * maxSpeed;
 
-    if (isMoving) {
-      this.walkPhase += dt * (this.isSprinting ? 14 : 9);
+    // Frame-rate-independent exponential smoothing for smooth acceleration & deceleration
+    const rate = hasInput ? PLAYER_CONFIG.accelRate : PLAYER_CONFIG.decelRate;
+    const blend = 1 - Math.exp(-rate * dt);
+    const prevVx = this.vx;
+    const prevVy = this.vy;
+
+    this.vx = lerp(this.vx, targetVx, blend);
+    this.vy = lerp(this.vy, targetVy, blend);
+
+    if (!hasInput && Math.hypot(this.vx, this.vy) < 2) {
+      this.vx = 0;
+      this.vy = 0;
+    }
+
+    this.x += 0.5 * (prevVx + this.vx) * dt;
+    this.y += 0.5 * (prevVy + this.vy) * dt;
+
+    // Update idle / walking animation phases
+    const currentSpeed = Math.hypot(this.vx, this.vy);
+    this.moveSpeedRatio = clamp(currentSpeed / PLAYER_CONFIG.walkSpeed, 0, PLAYER_CONFIG.sprintMultiplier);
+    this.isMoving = currentSpeed > 8;
+
+    if (this.isMoving) {
+      this.walkPhase += dt * (4.5 + this.moveSpeedRatio * 6.5);
+    } else {
+      this.idlePhase += dt * 3.1;
     }
 
     // Lantern toggle (F) & High-Beam Focus (Right Mouse Button)

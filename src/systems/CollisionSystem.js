@@ -1,8 +1,8 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, SUPPLY_CONFIG } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS, SUPPLY_CONFIG } from '../config.js';
 import { clamp, distance } from '../utils/math.js';
 
 /**
- * Pure collision detection & resolution system across arena bounds,
+ * Pure collision detection & resolution system across playable bounds,
  * obstacles, projectiles, pickups, player, and camp perimeter.
  */
 export class CollisionSystem {
@@ -24,14 +24,38 @@ export class CollisionSystem {
       const ny = dist > 0.0001 ? dy / dist : 0;
       entity.x = obstacleX + nx * minDist;
       entity.y = obstacleY + ny * minDist;
+
+      // Remove inward velocity component so smooth movement slides cleanly along obstacles
+      if (typeof entity.vx === 'number' && typeof entity.vy === 'number') {
+        const inwardSpeed = entity.vx * nx + entity.vy * ny;
+        if (inwardSpeed < 0) {
+          entity.vx -= inwardSpeed * nx;
+          entity.vy -= inwardSpeed * ny;
+        }
+      }
       return true;
     }
     return false;
   }
 
-  clampToArena(entity, margin = entity.radius + 8) {
-    entity.x = clamp(entity.x, margin, CANVAS_WIDTH - margin);
-    entity.y = clamp(entity.y, margin, CANVAS_HEIGHT - margin);
+  clampToArena(entity) {
+    const minX = PLAYABLE_BOUNDS.left + entity.radius;
+    const maxX = PLAYABLE_BOUNDS.right - entity.radius;
+    const minY = PLAYABLE_BOUNDS.top + entity.radius;
+    const maxY = PLAYABLE_BOUNDS.bottom - entity.radius;
+
+    const clampedX = clamp(entity.x, minX, maxX);
+    const clampedY = clamp(entity.y, minY, maxY);
+
+    if (clampedX !== entity.x && typeof entity.vx === 'number') {
+      entity.vx = 0;
+    }
+    if (clampedY !== entity.y && typeof entity.vy === 'number') {
+      entity.vy = 0;
+    }
+
+    entity.x = clampedX;
+    entity.y = clampedY;
   }
 
   /**
@@ -49,12 +73,14 @@ export class CollisionSystem {
 
     const enemies = enemyController.enemies;
 
-    // 1. Player vs Campfire core, Obstacles, and Arena Bounds
-    this.resolveCircleSeparation(player, camp.x, camp.y, camp.coreRadius);
-    for (const obs of obstacles) {
-      this.resolveCircleSeparation(player, obs.x, obs.y, obs.radius);
+    // 1. Player vs Campfire core, Obstacles, and Playable Arena Bounds
+    for (let pass = 0; pass < 2; pass++) {
+      this.resolveCircleSeparation(player, camp.x, camp.y, camp.coreRadius);
+      for (const obs of obstacles) {
+        this.resolveCircleSeparation(player, obs.x, obs.y, obs.radius);
+      }
+      this.clampToArena(player);
     }
-    this.clampToArena(player);
 
     // 2. Enemy vs Enemy separation & Obstacle avoidance
     for (let i = 0; i < enemies.length; i++) {

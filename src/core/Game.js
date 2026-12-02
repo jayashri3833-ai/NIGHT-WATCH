@@ -155,6 +155,10 @@ export class Game {
     this.particles = [];
     this.player.x = this.camp.x + 78;
     this.player.y = this.camp.y + 30;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.player.moveSpeedRatio = 0;
 
     this.state.transitionTo(GAME_STATES.PLAYING);
     this.hud.showToast(`Night ${this.level.getNightNumber()}: ${this.level.getCurrentConfig().title}`);
@@ -296,12 +300,13 @@ export class Game {
   }
 
   _updateParticles(dt) {
+    const damp = Math.exp(-5 * dt);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.92;
-      p.vy *= 0.92;
+      p.vx *= damp;
+      p.vy *= damp;
       p.ttl -= dt;
       if (p.ttl <= 0) {
         this.particles.splice(i, 1);

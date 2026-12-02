@@ -4,6 +4,13 @@
 export const CANVAS_WIDTH = 1280;
 export const CANVAS_HEIGHT = 720;
 
+export const PLAYABLE_BOUNDS = Object.freeze({
+  left: 44,
+  right: CANVAS_WIDTH - 44,
+  top: 44,
+  bottom: CANVAS_HEIGHT - 44,
+});
+
 export const GAME_STATES = Object.freeze({
   MENU: 'MENU',
   PLAYING: 'PLAYING',
@@ -28,6 +35,8 @@ export const PLAYER_CONFIG = Object.freeze({
   maxStamina: 100,
   walkSpeed: 215,
   sprintMultiplier: 1.48,
+  accelRate: 18, // exponential smoothing rate when accelerating (1/s)
+  decelRate: 15, // exponential smoothing rate when stopping (1/s)
   staminaDrainPerSec: 32,
   staminaRegenPerSec: 22,
   shootCooldown: 0.24,

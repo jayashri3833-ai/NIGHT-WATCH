@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, LANTERN_CONFIG } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, LANTERN_CONFIG, PLAYABLE_BOUNDS } from '../config.js';
 import { clamp } from '../utils/math.js';
 
 /**
@@ -104,6 +104,18 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(camp.x, camp.y, 260, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle playable clearing boundary line inside border forest
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([10, 10]);
+    ctx.strokeRect(
+      PLAYABLE_BOUNDS.left,
+      PLAYABLE_BOUNDS.top,
+      PLAYABLE_BOUNDS.right - PLAYABLE_BOUNDS.left,
+      PLAYABLE_BOUNDS.bottom - PLAYABLE_BOUNDS.top
+    );
+    ctx.setLineDash([]);
   }
 
   _drawBorderForest(ctx) {
@@ -312,33 +324,97 @@ export class Renderer {
   }
 
   _drawPlayer(ctx, player, lighting) {
+    const strideAmp = clamp(player.moveSpeedRatio || 0, 0, 1.4);
+    const isMoving = Boolean(player.isMoving);
+    const walkWave = isMoving ? Math.sin(player.walkPhase) : 0;
+    const walkBob = isMoving ? Math.abs(Math.cos(player.walkPhase)) * 1.15 * strideAmp : 0;
+    const idleBreath = !isMoving ? Math.sin(player.idlePhase) : 0;
+
+    const torsoScale = 1 + idleBreath * 0.032 + walkBob * 0.025;
+    const bodyTwist = isMoving ? walkWave * 0.065 * strideAmp : idleBreath * 0.018;
+    const leftFootOffset = isMoving ? walkWave * 5.2 * strideAmp : 0;
+    const rightFootOffset = isMoving ? -walkWave * 5.2 * strideAmp : 0;
+    const lanternSway = isMoving ? -walkWave * 2.2 * strideAmp : Math.sin(player.idlePhase * 0.85) * 1.2;
+
     ctx.save();
     ctx.translate(player.x, player.y);
-    ctx.rotate(player.aimAngle);
+
+    // Subtle ground contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3, player.radius * 0.95, player.radius * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(player.aimAngle + bodyTwist);
 
     // Invulnerability blink after hit
     if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
       ctx.globalAlpha = 0.55;
     }
 
-    // Watchman shoulders / body
-    ctx.fillStyle = '#38bdf8';
+    // Animated boots (alternating stride when walking, steady stance when idle)
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.ellipse(leftFootOffset, -6.5, 5.2, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(rightFootOffset, 6.5, 5.2, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Watchman coat / shoulders with idle breathing or stride bob
+    ctx.save();
+    ctx.scale(torsoScale, torsoScale);
+    ctx.fillStyle = '#2563eb';
+    ctx.beginPath();
+    ctx.ellipse(-1, 0, player.radius * 0.88, player.radius * 1.02, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
     // Rifle / barrel pointing forward
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(4, -3, player.radius + 7, 6);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(3, -3.5, player.radius + 8, 5);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-1, -4, 7, 6);
 
-    // Held lantern tip
+    // Guard head & peaked cap
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius * 0.54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Cap visor facing aim direction
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(player.radius * 0.25, 0, player.radius * 0.36, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.fill();
+    ctx.restore();
+
+    // Held brass lantern with idle/walking sway
     ctx.fillStyle = lighting.isOn ? '#fbbf24' : '#475569';
     ctx.beginPath();
-    ctx.arc(player.radius * 0.72, 9, 4.5, 0, Math.PI * 2);
+    ctx.arc(player.radius * 0.72 + lanternSway * 0.4, 9.5 + lanternSway * 0.25, 4.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // On-character health bar when injured
+    if (player.hp < player.maxHp) {
+      const w = 34;
+      const h = 4;
+      const bx = -w / 2;
+      const by = -player.radius - 12;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(bx, by, w, h);
+      ctx.fillStyle = player.hp / player.maxHp > 0.35 ? '#22c55e' : '#ef4444';
+      ctx.fillRect(bx, by, w * clamp(player.hp / player.maxHp, 0, 1), h);
+    }
 
     ctx.restore();
   }
