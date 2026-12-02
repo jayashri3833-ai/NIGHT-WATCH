@@ -74,6 +74,7 @@ export class Renderer {
     this._drawCamp(ctx, snapshot.camp);
     this._drawObstacles(ctx, snapshot.level.obstacles);
     this._drawSupplyDrops(ctx, snapshot.supply.drops, snapshot.player.nearbyDropId);
+    this._drawDefeatingEnemies(ctx, snapshot.defeatingEnemies);
     this._drawEnemies(ctx, snapshot.enemies);
     this._drawProjectiles(ctx, snapshot.projectiles);
     this._drawPlayer(ctx, snapshot.player, snapshot.lighting);
@@ -457,21 +458,71 @@ export class Renderer {
     }
   }
 
+  _drawDefeatingEnemies(ctx, defeatingEnemies = []) {
+    if (!defeatingEnemies || defeatingEnemies.length === 0) return;
+
+    for (const dead of defeatingEnemies) {
+      const t = clamp(dead.timer / dead.duration, 0, 1); // 1 -> 0
+      const progress = 1 - t;
+      const bodyScale = 1 - 0.62 * progress;
+      const ringRadius = dead.radius * (1 + 1.35 * progress);
+
+      ctx.save();
+      ctx.translate(dead.x, dead.y);
+
+      // Expanding shadow/ember dissolve shockwave
+      ctx.globalAlpha = t * 0.8;
+      ctx.strokeStyle = dead.color;
+      ctx.lineWidth = 2.5 * t;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Shrinking, fading defeated body
+      ctx.rotate(dead.facingAngle + progress * 0.85);
+      ctx.scale(bodyScale, bodyScale);
+      ctx.globalAlpha = t;
+      ctx.fillStyle = dead.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, dead.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#090d14';
+      ctx.beginPath();
+      ctx.arc(dead.radius * 0.45, 0, dead.radius * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawEnemies(ctx, enemies) {
     for (const enemy of enemies) {
+      const lungeOffset = enemy.attackAnimTimer > 0
+        ? Math.sin((enemy.attackAnimTimer / 0.16) * Math.PI) * 5.5
+        : 0;
+
       ctx.save();
       ctx.translate(enemy.x, enemy.y);
 
-      // Visible light-reaction shimmer ring when recoiling / slowed by direct lantern beam
-      if (enemy.isLightStaggered) {
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.58)';
-        ctx.lineWidth = 2;
+      // Visible light-reaction shimmer ring when illuminated/vulnerable or retreating
+      if (enemy.isRetreating) {
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius + 4.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, enemy.radius + 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (enemy.isLightStaggered || enemy.isVulnerable) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius + 4, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       ctx.rotate(enemy.facingAngle);
+      if (lungeOffset > 0) {
+        ctx.translate(lungeOffset, 0);
+      }
 
       ctx.fillStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : enemy.color;
       ctx.beginPath();
@@ -483,7 +534,7 @@ export class Renderer {
       ctx.stroke();
 
       // Forward claw/jaw indicator
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = enemy.attackAnimTimer > 0 ? '#fca5a5' : '#0f172a';
       ctx.beginPath();
       ctx.arc(enemy.radius * 0.55, 0, enemy.radius * 0.32, 0, Math.PI * 2);
       ctx.fill();

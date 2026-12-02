@@ -228,12 +228,14 @@ export class CollisionSystem {
         const enemy = enemies[eIdx];
         if (this.circleIntersects(proj.x, proj.y, proj.radius, enemy.x, enemy.y, enemy.radius)) {
           const hitAngle = Math.atan2(proj.vy, proj.vx);
-          // Tactical lighting modifier: targets in deep shadow resist damage; focus-lit targets take bonus damage
+          // Tactical lighting modifier: targets in deep shadow resist damage; illuminated targets become vulnerable
           let damageMult = 1;
-          if (enemy.illumination < 0.25) {
+          if (enemy.illumination < 0.25 && !enemy.isVulnerable) {
             damageMult = 0.65;
           } else if (lighting?.isFocused && enemy.inLanternBeam) {
-            damageMult = 1.3;
+            damageMult = 1.4;
+          } else if (enemy.isVulnerable) {
+            damageMult = 1.25;
           }
           const finalDamage = Math.max(1, Math.round(proj.damage * damageMult));
           const outcome = enemyController.damageEnemy(eIdx, finalDamage, hitAngle, 14);
@@ -260,6 +262,7 @@ export class CollisionSystem {
         if (enemy.attackTimer <= 0) {
           camp.takeDamage(enemy.damage);
           enemy.attackTimer = enemy.attackCooldown;
+          enemy.attackAnimTimer = 0.16;
           events.campDamaged = true;
         }
       }
@@ -270,6 +273,7 @@ export class CollisionSystem {
         if (enemy.attackTimer <= 0) {
           const applied = player.takeDamage(enemy.damage);
           enemy.attackTimer = enemy.attackCooldown;
+          enemy.attackAnimTimer = 0.16;
           if (applied) {
             events.playerDamaged = true;
           }

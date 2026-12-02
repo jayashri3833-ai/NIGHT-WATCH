@@ -7,11 +7,13 @@ import { angleBetween, distance, pickWeighted, randomRange } from '../utils/math
 export class EnemyController {
   constructor() {
     this.enemies = [];
+    this.defeatingEnemies = [];
     this.nextEnemyId = 1;
   }
 
   reset() {
     this.enemies = [];
+    this.defeatingEnemies = [];
   }
 
   spawnEnemy(typeKey) {
@@ -39,9 +41,12 @@ export class EnemyController {
       color: def.color,
       facingAngle: 0,
       hitFlashTimer: 0,
+      attackAnimTimer: 0,
       illumination: 0,
       inLanternBeam: false,
       isLightStaggered: false,
+      isVulnerable: false,
+      isRetreating: false,
       flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
     });
   }
@@ -89,10 +94,13 @@ export class EnemyController {
     for (const enemy of this.enemies) {
       if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
       if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+      if (enemy.attackAnimTimer > 0) enemy.attackAnimTimer = Math.max(0, enemy.attackAnimTimer - dt);
 
       enemy.illumination = lighting.getIlluminationAt(enemy.x, enemy.y, player, camp);
       enemy.inLanternBeam = lighting.isInLanternCone(enemy.x, enemy.y, player);
       enemy.isLightStaggered = false;
+      enemy.isVulnerable = enemy.inLanternBeam || enemy.illumination >= 0.35;
+      enemy.isRetreating = false;
 
       const target = this._chooseTarget(enemy, player, camp);
       const angle = angleBetween(enemy.x, enemy.y, target.x, target.y);
@@ -103,16 +111,18 @@ export class EnemyController {
       let dirY = Math.sin(angle);
       let speedMult = 1;
 
+      const strongLantern = lighting.isFocused || lighting.radiusLevelIndex >= 2;
       if (enemy.inLanternBeam || enemy.illumination >= 0.45) {
         speedMult = enemy.lightSlowFactor;
 
-        if (enemy.type === 'stalker' && lighting.isFocused && enemy.inLanternBeam) {
-          // Focus beam actively pushes back and staggers photophobic Shadow Stalkers
+        if (enemy.type === 'stalker' && strongLantern && enemy.inLanternBeam) {
+          // Intense lantern light forces Forest Stalkers to retreat and stay exposed
           const awayAngle = angleBetween(player.x, player.y, enemy.x, enemy.y);
           dirX = Math.cos(awayAngle);
           dirY = Math.sin(awayAngle);
-          speedMult = 0.42;
+          speedMult = lighting.isFocused ? 0.56 : 0.38;
           enemy.isLightStaggered = true;
+          enemy.isRetreating = true;
         } else if (enemy.type === 'crawler' && enemy.inLanternBeam) {
           // Night Crawlers flinch & veer laterally when caught in direct lantern light
           const tangentAngle = angle + enemy.flinchSign * 0.65;
@@ -123,14 +133,31 @@ export class EnemyController {
           enemy.isLightStaggered = true;
         }
       } else if (enemy.type === 'stalker' && enemy.illumination < 0.2) {
-        // Shadow Stalkers surge faster in deep darkness
-        speedMult = 1.16;
+        // Forest Stalkers surge faster in deep darkness
+        speedMult = 1.15;
       }
 
       enemy.vx = dirX * enemy.speed * speedMult;
       enemy.vy = dirY * enemy.speed * speedMult;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
+    }
+
+    this._updateDefeatingEnemies(dt);
+  }
+
+  _updateDefeatingEnemies(dt) {
+    const damp = Math.exp(-7 * dt);
+    for (let i = this.defeatingEnemies.length - 1; i >= 0; i--) {
+      const dead = this.defeatingEnemies[i];
+      dead.x += dead.vx * dt;
+      dead.y += dead.vy * dt;
+      dead.vx *= damp;
+      dead.vy *= damp;
+      dead.timer -= dt;
+      if (dead.timer <= 0) {
+        this.defeatingEnemies.splice(i, 1);
+      }
     }
   }
 
@@ -145,6 +172,18 @@ export class EnemyController {
 
     if (enemy.hp <= 0) {
       this.enemies.splice(index, 1);
+      const duration = 0.34;
+      this.defeatingEnemies.push({
+        x: enemy.x,
+        y: enemy.y,
+        vx: Math.cos(knockbackAngle) * 110,
+        vy: Math.sin(knockbackAngle) * 110,
+        radius: enemy.radius,
+        color: enemy.color,
+        facingAngle: enemy.facingAngle,
+        timer: duration,
+        duration,
+      });
       return { killed: true, enemy };
     }
     return { killed: false, enemy };

@@ -375,6 +375,7 @@ export class Game {
     return {
       player: this.player,
       enemies: this.enemyController.enemies,
+      defeatingEnemies: this.enemyController.defeatingEnemies,
       projectiles: this.projectiles,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
