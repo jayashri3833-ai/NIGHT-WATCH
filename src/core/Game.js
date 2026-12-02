@@ -8,6 +8,7 @@ import { CampManager } from '../systems/CampManager.js';
 import { LightingSystem } from '../systems/LightingSystem.js';
 import { SupplyManager } from '../systems/SupplyManager.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
+import { HazardSystem } from '../systems/HazardSystem.js';
 import { LevelManager } from '../systems/LevelManager.js';
 import { HUDManager } from '../ui/HUDManager.js';
 import { Renderer } from '../render/Renderer.js';
@@ -35,6 +36,7 @@ export class Game {
     this.player = new PlayerController();
     this.enemyController = new EnemyController();
     this.collision = new CollisionSystem();
+    this.hazards = new HazardSystem();
     this.level = new LevelManager();
 
     // Transient frame effects (pure state data rendered by Renderer)
@@ -147,6 +149,7 @@ export class Game {
     this.player.reset();
     this.enemyController.reset();
     this.supply.spawnNightCaches(this.camp, this.level.obstacles);
+    this.hazards.spawnForLevel(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -159,8 +162,10 @@ export class Game {
   startNextNight() {
     this.audio.unlock();
     this.level.advanceNight();
+    const cfg = this.level.getCurrentConfig();
     this.enemyController.reset();
     this.supply.spawnNightCaches(this.camp, this.level.obstacles);
+    this.hazards.spawnForLevel(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -173,7 +178,7 @@ export class Game {
 
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
-    this.hud.showToast(`Night ${this.level.getNightNumber()}: ${this.level.getCurrentConfig().title}`);
+    this.hud.showToast(`Night ${this.level.getNightNumber()}: ${cfg.title}`);
   }
 
   returnToMenu() {
@@ -182,6 +187,7 @@ export class Game {
     this.supply.reset();
     this.player.reset();
     this.enemyController.reset();
+    this.hazards.reset();
     this.level.reset();
     this.projectiles = [];
     this.particles = [];
@@ -197,6 +203,7 @@ export class Game {
     this.lighting.update(dt, this.supply, isDefence);
     if (isDefence) {
       this.supply.update(dt, this.camp, this.level.obstacles);
+      this.hazards.update(dt, this.camp);
     }
 
     // 2. Player controller
@@ -237,6 +244,8 @@ export class Game {
       camp: this.camp,
       obstacles: this.level.obstacles,
       lighting: this.lighting,
+      hazardSystem: this.hazards,
+      dt,
     });
     this._processCollisionEvents(collisionEvents);
 
@@ -329,6 +338,12 @@ export class Game {
       this._spawnBurst(this.player.x, this.player.y, '#ef4444', 8, 120);
     }
 
+    if (events.hazardDamaged) {
+      this.audio.playPlayerHurt();
+      this._spawnBurst(this.player.x, this.player.y, '#38bdf8', 7, 110);
+      this.hud.showToast('Chilled by Freezing Mist — stay clear!');
+    }
+
     if (events.campDamaged) {
       this.audio.playCampHit();
       this._spawnBurst(this.camp.x, this.camp.y, '#f97316', 6, 95);
@@ -408,6 +423,7 @@ export class Game {
       projectiles: this.projectiles,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
+      hazards: this.hazards.hazards,
       camp: this.camp,
       lighting: this.lighting,
       supply: this.supply,

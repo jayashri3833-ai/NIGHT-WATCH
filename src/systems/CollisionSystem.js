@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, HAZARD_CONFIG, PLAYABLE_BOUNDS } from '../config.js';
 import { clamp, distance } from '../utils/math.js';
 
 /**
@@ -139,12 +139,13 @@ export class CollisionSystem {
    * Resolves all active collisions for a simulation tick and returns
    * structured events (hits, kills, pickups, playerDamage, campDamage).
    */
-  resolveFrame({ player, enemyController, projectiles, camp, obstacles, lighting }) {
+  resolveFrame({ player, enemyController, projectiles, camp, obstacles, lighting, hazardSystem, dt = 0 }) {
     const events = {
       hits: [],
       kills: [],
       playerDamaged: false,
       campDamaged: false,
+      hazardDamaged: false,
     };
 
     const enemies = enemyController.enemies;
@@ -280,6 +281,28 @@ export class CollisionSystem {
         }
       }
     }
+
+    // 5. Player vs Moving Environmental Hazards (Freezing Mist)
+    let touchingHazard = false;
+    if (hazardSystem && hazardSystem.hazards.length > 0) {
+      for (const hazard of hazardSystem.hazards) {
+        if (this.circleIntersects(player.x, player.y, player.radius, hazard.x, hazard.y, hazard.radius)) {
+          touchingHazard = true;
+          break;
+        }
+      }
+      if (touchingHazard) {
+        player.stamina = Math.max(0, player.stamina - HAZARD_CONFIG.staminaDrainPerSec * dt);
+        if (hazardSystem.damageCooldown <= 0) {
+          const applied = player.takeDamage(HAZARD_CONFIG.damage);
+          hazardSystem.damageCooldown = HAZARD_CONFIG.damageCooldown;
+          if (applied) {
+            events.hazardDamaged = true;
+          }
+        }
+      }
+    }
+    player.inHazard = touchingHazard;
 
     return events;
   }

@@ -186,7 +186,7 @@ export class LevelManager {
 
     return {
       stepTag: `NIGHT ${cfg.night}`,
-      text: cfg.description || 'Protect the camp until sunrise',
+      text: cfg.objective || cfg.description || 'Protect the camp until sunrise',
     };
   }
 

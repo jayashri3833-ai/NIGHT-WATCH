@@ -71,6 +71,7 @@ export class Renderer {
     ctx.save();
 
     this._drawTerrain(ctx, snapshot);
+    this._drawHazards(ctx, snapshot.hazards);
     this._drawCamp(ctx, snapshot.camp);
     this._drawObstacles(ctx, snapshot.level.obstacles);
     this._drawSupplyDrops(ctx, snapshot.supply.drops, snapshot.player.nearbyDropId);
@@ -81,6 +82,7 @@ export class Renderer {
     this._drawParticles(ctx, snapshot.particles);
     this._drawBorderForest(ctx);
     this._drawLightingLayer(ctx, snapshot);
+    this._drawHazardIndicators(ctx, snapshot.hazards);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot.enemies);
     this._drawSupplyPromptsAndFloatingTexts(ctx, snapshot);
@@ -182,6 +184,68 @@ export class Renderer {
       ctx.arc(fx, fy, 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  _drawHazards(ctx, hazards = []) {
+    if (!hazards || hazards.length === 0) return;
+
+    for (const h of hazards) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+
+      // Soft translucent freezing-mist cloud clearly distinct from enemies
+      const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, h.radius);
+      grad.addColorStop(0, 'rgba(125, 211, 252, 0.34)');
+      grad.addColorStop(0.6, 'rgba(56, 189, 248, 0.2)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating dashed wind-swirl boundary
+      ctx.rotate(h.swirlPhase);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius - 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner counter-rotating swirl arc
+      ctx.rotate(-h.swirlPhase * 1.8);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  _drawHazardIndicators(ctx, hazards = []) {
+    // Keep moving environmental hazards faintly legible even in deep darkness
+    if (!hazards || hazards.length === 0) return;
+    ctx.save();
+    for (const h of hazards) {
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius - 3, h.swirlPhase * 0.5, h.swirlPhase * 0.5 + Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.65)';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MIST HAZARD', h.x, h.y);
+    }
+    ctx.setLineDash([]);
     ctx.restore();
   }
 

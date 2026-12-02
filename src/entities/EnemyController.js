@@ -9,21 +9,26 @@ export class EnemyController {
     this.enemies = [];
     this.defeatingEnemies = [];
     this.nextEnemyId = 1;
+    this.lastSpawnSide = -1;
+    this.initialBurstSpawned = false;
   }
 
   reset() {
     this.enemies = [];
     this.defeatingEnemies = [];
+    this.lastSpawnSide = -1;
+    this.initialBurstSpawned = false;
   }
 
-  spawnEnemy(typeKey) {
+  spawnEnemy(typeKey, forcedSide = null) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.stalker;
-    const pos = this._pickEdgeSpawnPosition(def.radius + 16);
+    const pos = this._pickEdgeSpawnPosition(def.radius + 16, forcedSide);
 
     this.enemies.push({
       id: this.nextEnemyId++,
       type: def.id,
       name: def.name,
+      spawnSide: pos.side,
       x: pos.x,
       y: pos.y,
       vx: 0,
@@ -51,21 +56,31 @@ export class EnemyController {
     });
   }
 
-  _pickEdgeSpawnPosition(padding) {
-    const side = Math.floor(Math.random() * 4);
+  _pickEdgeSpawnPosition(padding, forcedSide = null) {
+    let side = forcedSide;
+    if (side === null) {
+      const occupiedSides = new Set(this.enemies.map((e) => e.spawnSide));
+      let candidates = [0, 1, 2, 3].filter((s) => s !== this.lastSpawnSide && !occupiedSides.has(s));
+      if (candidates.length === 0) {
+        candidates = [0, 1, 2, 3].filter((s) => s !== this.lastSpawnSide);
+      }
+      side = candidates[Math.floor(Math.random() * candidates.length)];
+    }
+    this.lastSpawnSide = side;
+
     switch (side) {
       case 0: // Top
-        return { x: randomRange(padding, CANVAS_WIDTH - padding), y: -padding };
+        return { side, x: randomRange(padding + 80, CANVAS_WIDTH - padding - 80), y: -padding };
       case 1: // Right
-        return { x: CANVAS_WIDTH + padding, y: randomRange(padding, CANVAS_HEIGHT - padding) };
+        return { side, x: CANVAS_WIDTH + padding, y: randomRange(padding + 60, CANVAS_HEIGHT - padding - 60) };
       case 2: // Bottom
-        return { x: randomRange(padding, CANVAS_WIDTH - padding), y: CANVAS_HEIGHT + padding };
+        return { side, x: randomRange(padding + 80, CANVAS_WIDTH - padding - 80), y: CANVAS_HEIGHT + padding };
       default: // Left
-        return { x: -padding, y: randomRange(padding, CANVAS_HEIGHT - padding) };
+        return { side, x: -padding, y: randomRange(padding + 60, CANVAS_HEIGHT - padding - 60) };
     }
   }
 
-  _chooseTarget(enemy, player, camp) {
+  _chooseTarget(enemy, player, camp, nightNumber) {
     if (enemy.targetPreference === 'camp') {
       return { x: camp.x, y: camp.y, kind: 'camp' };
     }
@@ -74,6 +89,12 @@ export class EnemyController {
     }
     const distPlayer = distance(enemy.x, enemy.y, player.x, player.y);
     const distCamp = distance(enemy.x, enemy.y, camp.x, camp.y);
+    if (nightNumber === 2) {
+      // In Level 2, both simultaneous threats push toward the camp unless intercepted up close
+      return distPlayer <= 82
+        ? { x: player.x, y: player.y, kind: 'player' }
+        : { x: camp.x, y: camp.y, kind: 'camp' };
+    }
     return distPlayer <= distCamp
       ? { x: player.x, y: player.y, kind: 'player' }
       : { x: camp.x, y: camp.y, kind: 'camp' };
@@ -81,6 +102,20 @@ export class EnemyController {
 
   update(dt, levelManager, player, camp, lighting) {
     const levelCfg = levelManager.getCurrentConfig();
+    const nightNumber = levelManager.getNightNumber();
+
+    // Spawn initial opposing pair for multi-threat levels (e.g. Level 2: Double Trouble)
+    if (
+      !this.initialBurstSpawned &&
+      levelManager.canSpawnEnemies() &&
+      levelCfg.initialSpawnBurst >= 2
+    ) {
+      this.initialBurstSpawned = true;
+      const sideA = Math.floor(Math.random() * 4);
+      const sideB = (sideA + 2) % 4; // Opposite direction
+      this.spawnEnemy('stalker', sideA);
+      this.spawnEnemy('crawler', sideB);
+    }
 
     // Spawn enemies only during DEFENCE phase and within concurrent cap.
     if (
@@ -92,7 +127,7 @@ export class EnemyController {
       this.spawnEnemy(nextType);
     }
 
-    const isEasyFirstNight = levelManager.getNightNumber() === 1;
+    const isEasyFirstNight = nightNumber === 1;
 
     for (const enemy of this.enemies) {
       if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
@@ -105,7 +140,7 @@ export class EnemyController {
       enemy.isVulnerable = enemy.inLanternBeam || enemy.illumination >= 0.35;
       enemy.isRetreating = false;
 
-      const target = this._chooseTarget(enemy, player, camp);
+      const target = this._chooseTarget(enemy, player, camp, nightNumber);
       const angle = angleBetween(enemy.x, enemy.y, target.x, target.y);
       enemy.facingAngle = angle;
 

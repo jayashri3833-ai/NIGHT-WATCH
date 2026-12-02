@@ -1,4 +1,4 @@
-import { PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
+import { HAZARD_CONFIG, PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
 import { angleBetween, clamp, lerp } from '../utils/math.js';
 
 /**
@@ -29,6 +29,7 @@ export class PlayerController {
     this.walkPhase = 0;
     this.idlePhase = 0;
     this.nearbyDropId = null;
+    this.inHazard = false;
   }
 
   /**
@@ -67,7 +68,11 @@ export class PlayerController {
       );
     }
 
-    const maxSpeed = PLAYER_CONFIG.walkSpeed * (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1);
+    const hazardSlow = this.inHazard ? HAZARD_CONFIG.playerSlowMultiplier : 1;
+    const maxSpeed =
+      PLAYER_CONFIG.walkSpeed *
+      (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1) *
+      hazardSlow;
     const targetVx = move.x * maxSpeed;
     const targetVy = move.y * maxSpeed;
 
