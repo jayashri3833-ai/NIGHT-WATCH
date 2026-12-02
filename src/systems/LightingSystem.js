@@ -106,8 +106,10 @@ export class LightingSystem {
     let light = 0;
 
     // Campfire radial glow
+    const fireX = camp.fireX ?? camp.x;
+    const fireY = camp.fireY ?? camp.y;
     const campRadius = camp.getLightRadius();
-    const campDist = distance(px, py, camp.x, camp.y);
+    const campDist = distance(px, py, fireX, fireY);
     if (campDist < campRadius) {
       light = Math.max(light, 1 - campDist / campRadius);
     }

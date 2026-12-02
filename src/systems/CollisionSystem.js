@@ -13,6 +13,83 @@ export class CollisionSystem {
     return dx * dx + dy * dy <= minDist * minDist;
   }
 
+  circleIntersectsBox(cx, cy, cr, box) {
+    const halfW = box.w * 0.5;
+    const halfH = box.h * 0.5;
+    const qx = clamp(cx, box.x - halfW, box.x + halfW);
+    const qy = clamp(cy, box.y - halfH, box.y + halfH);
+    const dx = cx - qx;
+    const dy = cy - qy;
+    return dx * dx + dy * dy <= cr * cr;
+  }
+
+  resolveObstacleSeparation(entity, obs) {
+    if (obs.shape === 'box') {
+      return this.resolveBoxSeparation(entity, obs);
+    }
+    return this.resolveCircleSeparation(entity, obs.x, obs.y, obs.radius);
+  }
+
+  resolveBoxSeparation(entity, box) {
+    const halfW = box.w * 0.5;
+    const halfH = box.h * 0.5;
+    const minX = box.x - halfW;
+    const maxX = box.x + halfW;
+    const minY = box.y - halfH;
+    const maxY = box.y + halfH;
+
+    const qx = clamp(entity.x, minX, maxX);
+    const qy = clamp(entity.y, minY, maxY);
+    const dx = entity.x - qx;
+    const dy = entity.y - qy;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq >= entity.radius * entity.radius) {
+      return false;
+    }
+
+    let nx = 0;
+    let ny = 0;
+
+    if (distSq > 0.000001) {
+      const dist = Math.sqrt(distSq);
+      nx = dx / dist;
+      ny = dy / dist;
+      entity.x = qx + nx * entity.radius;
+      entity.y = qy + ny * entity.radius;
+    } else {
+      // Entity center is inside the box; push out through nearest face
+      const penLeft = Math.abs(entity.x - minX);
+      const penRight = Math.abs(maxX - entity.x);
+      const penTop = Math.abs(entity.y - minY);
+      const penBottom = Math.abs(maxY - entity.y);
+      const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+      if (minPen === penLeft) {
+        nx = -1;
+        entity.x = minX - entity.radius;
+      } else if (minPen === penRight) {
+        nx = 1;
+        entity.x = maxX + entity.radius;
+      } else if (minPen === penTop) {
+        ny = -1;
+        entity.y = minY - entity.radius;
+      } else {
+        ny = 1;
+        entity.y = maxY + entity.radius;
+      }
+    }
+
+    if (typeof entity.vx === 'number' && typeof entity.vy === 'number') {
+      const inwardSpeed = entity.vx * nx + entity.vy * ny;
+      if (inwardSpeed < 0) {
+        entity.vx -= inwardSpeed * nx;
+        entity.vy -= inwardSpeed * ny;
+      }
+    }
+    return true;
+  }
+
   resolveCircleSeparation(entity, obstacleX, obstacleY, obstacleRadius) {
     const dx = entity.x - obstacleX;
     const dy = entity.y - obstacleY;
@@ -73,11 +150,14 @@ export class CollisionSystem {
 
     const enemies = enemyController.enemies;
 
-    // 1. Player vs Campfire core, Obstacles, and Playable Arena Bounds
+    // 1. Player vs Campfire core, Central Survival Tent, Obstacles, and Playable Arena Bounds
     for (let pass = 0; pass < 2; pass++) {
-      this.resolveCircleSeparation(player, camp.x, camp.y, camp.coreRadius);
+      this.resolveCircleSeparation(player, camp.fireX, camp.fireY, camp.coreRadius);
+      if (camp.tent) {
+        this.resolveObstacleSeparation(player, camp.tent);
+      }
       for (const obs of obstacles) {
-        this.resolveCircleSeparation(player, obs.x, obs.y, obs.radius);
+        this.resolveObstacleSeparation(player, obs);
       }
       this.clampToArena(player);
     }
@@ -85,8 +165,11 @@ export class CollisionSystem {
     // 2. Enemy vs Enemy separation & Obstacle avoidance
     for (let i = 0; i < enemies.length; i++) {
       const a = enemies[i];
+      if (camp.tent) {
+        this.resolveObstacleSeparation(a, camp.tent);
+      }
       for (const obs of obstacles) {
-        this.resolveCircleSeparation(a, obs.x, obs.y, obs.radius);
+        this.resolveObstacleSeparation(a, obs);
       }
       for (let j = i + 1; j < enemies.length; j++) {
         const b = enemies[j];
@@ -122,8 +205,18 @@ export class CollisionSystem {
         continue;
       }
 
+      if (camp.tent && this.circleIntersectsBox(proj.x, proj.y, proj.radius, camp.tent)) {
+        events.hits.push({ x: proj.x, y: proj.y, color: '#d6d3d1' });
+        projectiles.splice(pIdx, 1);
+        continue;
+      }
+
       for (const obs of obstacles) {
-        if (this.circleIntersects(proj.x, proj.y, proj.radius, obs.x, obs.y, obs.radius)) {
+        const hitObs =
+          obs.shape === 'box'
+            ? this.circleIntersectsBox(proj.x, proj.y, proj.radius, obs)
+            : this.circleIntersects(proj.x, proj.y, proj.radius, obs.x, obs.y, obs.radius);
+        if (hitObs) {
           events.hits.push({ x: proj.x, y: proj.y, color: '#cbd5e1' });
           projectiles.splice(pIdx, 1);
           removed = true;

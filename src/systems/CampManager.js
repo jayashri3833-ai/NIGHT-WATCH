@@ -9,6 +9,16 @@ export class CampManager {
   constructor() {
     this.x = CAMP_CONFIG.x;
     this.y = CAMP_CONFIG.y;
+    this.fireX = CAMP_CONFIG.x + CAMP_CONFIG.fireOffsetX;
+    this.fireY = CAMP_CONFIG.y + CAMP_CONFIG.fireOffsetY;
+    this.tent = {
+      x: CAMP_CONFIG.x + CAMP_CONFIG.tentOffsetX,
+      y: CAMP_CONFIG.y + CAMP_CONFIG.tentOffsetY,
+      w: CAMP_CONFIG.tentWidth,
+      h: CAMP_CONFIG.tentHeight,
+      shape: 'box',
+      kind: 'tent',
+    };
     this.coreRadius = CAMP_CONFIG.coreRadius;
     this.barricadeRadius = CAMP_CONFIG.barricadeRadius;
     this.interactRadius = CAMP_CONFIG.interactRadius;

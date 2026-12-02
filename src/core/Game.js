@@ -1,4 +1,4 @@
-import { GAME_STATES } from '../config.js';
+import { GAME_STATES, PLAYER_CONFIG } from '../config.js';
 import { AudioManager } from './AudioManager.js';
 import { GameStateManager } from './GameStateManager.js';
 import { InputManager } from './InputManager.js';
@@ -153,8 +153,8 @@ export class Game {
     this.enemyController.reset();
     this.projectiles = [];
     this.particles = [];
-    this.player.x = this.camp.x + 78;
-    this.player.y = this.camp.y + 30;
+    this.player.x = PLAYER_CONFIG.startX;
+    this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.isMoving = false;
@@ -244,7 +244,7 @@ export class Game {
       else if (sound === 'pickup') this.audio.playPickup();
       else if (sound === 'campAction') {
         this.audio.playCampAction();
-        this._spawnBurst(this.camp.x, this.camp.y, '#fbbf24', 10, 110);
+        this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fbbf24', 10, 110);
       }
     }
 

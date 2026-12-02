@@ -17,6 +17,26 @@ export class Renderer {
 
     this.borderTrees = this._generateBorderTrees();
     this.fireflies = this._generateFireflies(24);
+    this.groundPatches = this._generateGroundPatches(46);
+  }
+
+  _generateGroundPatches(count) {
+    const patches = [];
+    for (let i = 0; i < count; i++) {
+      const x = ((i * 271 + 97) % (CANVAS_WIDTH - 120)) + 60;
+      const y = ((i * 181 + 53) % (CANVAS_HEIGHT - 120)) + 60;
+      // Keep organic forest moss/leaf patches outside the packed-dirt camp clearing
+      if (Math.hypot(x - CANVAS_WIDTH / 2, y - CANVAS_HEIGHT / 2) < 155) continue;
+      patches.push({
+        x,
+        y,
+        rx: 18 + (i % 4) * 9,
+        ry: 12 + ((i + 2) % 3) * 7,
+        rot: (i * 0.7) % Math.PI,
+        tone: i % 2 === 0 ? 'rgba(20, 44, 34, 0.34)' : 'rgba(15, 32, 28, 0.38)',
+      });
+    }
+    return patches;
   }
 
   _generateBorderTrees() {
@@ -68,12 +88,20 @@ export class Renderer {
   }
 
   _drawTerrain(ctx, snapshot) {
-    // Deep forest clearing base
-    ctx.fillStyle = '#0d151d';
+    // Deep forest floor base (cool dark pine/moss tones)
+    ctx.fillStyle = '#0b1614';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Subtle ground grid / compass ring around camp
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+    // Subtle organic forest-floor moss patches outside the camp clearing
+    for (const patch of this.groundPatches) {
+      ctx.fillStyle = patch.tone;
+      ctx.beginPath();
+      ctx.ellipse(patch.x, patch.y, patch.rx, patch.ry, patch.rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle ground grid / compass alignment
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.035)';
     ctx.lineWidth = 1;
     const step = 64;
     ctx.beginPath();
@@ -87,22 +115,30 @@ export class Renderer {
     }
     ctx.stroke();
 
-    // Subtle dirt clearing circle around central outpost
+    // Central camp packed-earth clearing — visually distinct from surrounding forest floor
     const { camp } = snapshot;
+    const clearingRadius = camp.barricadeRadius + 58;
     const clearingGrad = ctx.createRadialGradient(
       camp.x,
       camp.y,
       camp.coreRadius,
       camp.x,
       camp.y,
-      260
+      clearingRadius
     );
-    clearingGrad.addColorStop(0, 'rgba(68, 52, 36, 0.45)');
-    clearingGrad.addColorStop(0.65, 'rgba(34, 42, 38, 0.25)');
-    clearingGrad.addColorStop(1, 'rgba(13, 21, 29, 0)');
+    clearingGrad.addColorStop(0, 'rgba(92, 68, 44, 0.72)');
+    clearingGrad.addColorStop(0.58, 'rgba(66, 52, 38, 0.56)');
+    clearingGrad.addColorStop(0.84, 'rgba(40, 42, 34, 0.34)');
+    clearingGrad.addColorStop(1, 'rgba(11, 22, 20, 0)');
     ctx.fillStyle = clearingGrad;
     ctx.beginPath();
-    ctx.arc(camp.x, camp.y, 260, 0, Math.PI * 2);
+    ctx.arc(camp.x, camp.y, clearingRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner camp gravel/packed-dirt pad inside the wooden barriers
+    ctx.fillStyle = 'rgba(74, 57, 40, 0.36)';
+    ctx.beginPath();
+    ctx.arc(camp.x, camp.y, camp.barricadeRadius - 4, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle playable clearing boundary line inside border forest
@@ -151,7 +187,7 @@ export class Renderer {
     ctx.save();
 
     // Interaction ring indicator (subtle dashed circle)
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.15)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 8]);
     ctx.beginPath();
@@ -159,56 +195,126 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Barricade perimeter ring
+    // Wooden camp perimeter barriers (timber rail + lashed palisade posts)
     const integrityRatio = camp.integrity / camp.maxIntegrity;
     ctx.strokeStyle =
       camp.damageFlashTimer > 0
         ? '#f87171'
         : integrityRatio > 0.45
-          ? '#64748b'
+          ? '#7c5a3c'
           : '#ea580c';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.arc(camp.x, camp.y, camp.barricadeRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Timber posts along barricade
-    const posts = 12;
+    ctx.strokeStyle = 'rgba(30, 20, 12, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(camp.x, camp.y, camp.barricadeRadius + 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Timber stakes/posts along wooden barrier ring
+    const posts = 16;
     for (let i = 0; i < posts; i++) {
       const a = (i / posts) * Math.PI * 2;
       const px = camp.x + Math.cos(a) * camp.barricadeRadius;
       const py = camp.y + Math.sin(a) * camp.barricadeRadius;
-      ctx.fillStyle = '#78563a';
+      ctx.fillStyle = '#5c4028';
       ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#9a714d';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Central Survival Tent (top-down pitched olive-tan canvas shelter)
+    if (camp.tent) {
+      const { x, y, w, h } = camp.tent;
+      const left = x - w / 2;
+      const top = y - h / 2;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillRect(left + 4, top + 5, w, h);
+
+      // Guy-rope stakes
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(left, top);
+      ctx.lineTo(left - 7, top - 5);
+      ctx.moveTo(left + w, top);
+      ctx.lineTo(left + w + 7, top - 5);
+      ctx.moveTo(left, top + h);
+      ctx.lineTo(left - 7, top + h + 5);
+      ctx.moveTo(left + w, top + h);
+      ctx.lineTo(left + w + 7, top + h + 5);
+      ctx.stroke();
+
+      // Tent canvas body (top & bottom pitched slopes)
+      ctx.fillStyle = '#4d5d42';
+      ctx.fillRect(left, top, w, h / 2);
+      ctx.fillStyle = '#3f4d36';
+      ctx.fillRect(left, y, w, h / 2);
+
+      ctx.strokeStyle = '#84966e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(left, top, w, h);
+
+      // Ridge pole line along roof apex
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(left + 2, y);
+      ctx.lineTo(left + w - 2, y);
+      ctx.stroke();
+
+      // Front entrance flap facing the campfire
+      ctx.fillStyle = '#1e241b';
+      ctx.beginPath();
+      ctx.moveTo(x - 8, top + h);
+      ctx.lineTo(x + 8, top + h);
+      ctx.lineTo(x, top + h - 9);
+      ctx.closePath();
       ctx.fill();
     }
 
-    // Fire pit stone ring
+    // Campfire stone hearth & firewood logs
+    const fx = camp.fireX ?? camp.x;
+    const fy = camp.fireY ?? camp.y;
+
     ctx.fillStyle = '#334155';
     ctx.beginPath();
-    ctx.arc(camp.x, camp.y, camp.coreRadius, 0, Math.PI * 2);
+    ctx.arc(fx, fy, camp.coreRadius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Crossed firewood logs
+    ctx.strokeStyle = '#5c3d24';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(fx - 10, fy - 7);
+    ctx.lineTo(fx + 10, fy + 7);
+    ctx.moveTo(fx + 10, fy - 7);
+    ctx.lineTo(fx - 10, fy + 7);
+    ctx.stroke();
 
     // Watchfire flames scaled by fireLevel
     const fireRatio = clamp(camp.fireLevel / camp.maxFireLevel, 0.08, 1);
     const pulse = Math.sin(camp.flickerPhase) * 2.5;
     const flameRadius = 8 + 11 * fireRatio + pulse;
 
-    const fireGrad = ctx.createRadialGradient(
-      camp.x,
-      camp.y,
-      2,
-      camp.x,
-      camp.y,
-      flameRadius
-    );
+    const fireGrad = ctx.createRadialGradient(fx, fy, 2, fx, fy, flameRadius);
     fireGrad.addColorStop(0, '#fef08a');
     fireGrad.addColorStop(0.55, '#f97316');
     fireGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = fireGrad;
     ctx.beginPath();
-    ctx.arc(camp.x, camp.y, flameRadius, 0, Math.PI * 2);
+    ctx.arc(fx, fy, flameRadius, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -218,27 +324,93 @@ export class Renderer {
     for (const obs of obstacles) {
       ctx.save();
       if (obs.kind === 'pine') {
-        ctx.fillStyle = '#132a1e';
+        // Drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.beginPath();
+        ctx.arc(obs.x + 4, obs.y + 5, obs.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer evergreen canopy
+        ctx.fillStyle = '#122c1f';
         ctx.beginPath();
         ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#1e402e';
+        ctx.strokeStyle = '#1e4631';
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Inner upper pine crown
+        ctx.fillStyle = '#1a3d2b';
+        ctx.beginPath();
+        ctx.arc(obs.x - 2, obs.y - 2, obs.radius * 0.62, 0, Math.PI * 2);
+        ctx.fill();
       } else if (obs.kind === 'crate') {
-        ctx.fillStyle = '#473628';
-        ctx.fillRect(obs.x - obs.radius * 0.78, obs.y - obs.radius * 0.78, obs.radius * 1.56, obs.radius * 1.56);
-        ctx.strokeStyle = '#7c5e44';
+        const w = obs.w || obs.radius * 1.56;
+        const h = obs.h || obs.radius * 1.56;
+        const left = obs.x - w / 2;
+        const top = obs.y - h / 2;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(left + 3, top + 4, w, h);
+
+        ctx.fillStyle = '#5c422c';
+        ctx.fillRect(left, top, w, h);
+        ctx.strokeStyle = '#8c6747';
         ctx.lineWidth = 2;
-        ctx.strokeRect(obs.x - obs.radius * 0.78, obs.y - obs.radius * 0.78, obs.radius * 1.56, obs.radius * 1.56);
+        ctx.strokeRect(left, top, w, h);
+
+        // Diagonal wooden crate brace
+        ctx.strokeStyle = '#3d2a1b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(left + 3, top + 3);
+        ctx.lineTo(left + w - 3, top + h - 3);
+        ctx.moveTo(left + w - 3, top + 3);
+        ctx.lineTo(left + 3, top + h - 3);
+        ctx.stroke();
+      } else if (obs.kind === 'barrier') {
+        const w = obs.w || 72;
+        const h = obs.h || 18;
+        const left = obs.x - w / 2;
+        const top = obs.y - h / 2;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(left + 3, top + 4, w, h);
+
+        // Timber barrier beam
+        ctx.fillStyle = '#6b4a30';
+        ctx.fillRect(left, top, w, h);
+        ctx.strokeStyle = '#9a6e4a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(left, top, w, h);
+
+        // End & center timber posts
+        ctx.fillStyle = '#47301e';
+        for (const px of [left + 8, obs.x, left + w - 8]) {
+          ctx.beginPath();
+          ctx.arc(px, obs.y, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
-        ctx.fillStyle = '#2b3441';
+        // Granite boulder / rock
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.arc(obs.x + 3, obs.y + 4, obs.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#334155';
         ctx.beginPath();
         ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#475569';
+        ctx.strokeStyle = '#64748b';
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Highlight facet
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.beginPath();
+        ctx.arc(obs.x - obs.radius * 0.24, obs.y - obs.radius * 0.24, obs.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -448,14 +620,16 @@ export class Renderer {
     lctx.globalCompositeOperation = 'destination-out';
 
     // 1. Campfire cutout
+    const fx = camp.fireX ?? camp.x;
+    const fy = camp.fireY ?? camp.y;
     const campRadius = camp.getLightRadius();
-    const campMask = lctx.createRadialGradient(camp.x, camp.y, 14, camp.x, camp.y, campRadius);
+    const campMask = lctx.createRadialGradient(fx, fy, 14, fx, fy, campRadius);
     campMask.addColorStop(0, 'rgba(0, 0, 0, 1)');
     campMask.addColorStop(0.65, 'rgba(0, 0, 0, 0.72)');
     campMask.addColorStop(1, 'rgba(0, 0, 0, 0)');
     lctx.fillStyle = campMask;
     lctx.beginPath();
-    lctx.arc(camp.x, camp.y, campRadius, 0, Math.PI * 2);
+    lctx.arc(fx, fy, campRadius, 0, Math.PI * 2);
     lctx.fill();
 
     // 2. Player personal close aura
@@ -516,12 +690,12 @@ export class Renderer {
     // Subtle warm additive tint for campfire & lantern beam
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const warmCamp = ctx.createRadialGradient(camp.x, camp.y, 6, camp.x, camp.y, campRadius * 0.85);
+    const warmCamp = ctx.createRadialGradient(fx, fy, 6, fx, fy, campRadius * 0.85);
     warmCamp.addColorStop(0, 'rgba(251, 146, 60, 0.22)');
     warmCamp.addColorStop(1, 'rgba(251, 146, 60, 0)');
     ctx.fillStyle = warmCamp;
     ctx.beginPath();
-    ctx.arc(camp.x, camp.y, campRadius * 0.85, 0, Math.PI * 2);
+    ctx.arc(fx, fy, campRadius * 0.85, 0, Math.PI * 2);
     ctx.fill();
 
     if (cone.active) {

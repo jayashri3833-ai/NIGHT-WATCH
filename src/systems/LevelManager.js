@@ -47,16 +47,20 @@ export class LevelManager {
   }
 
   _buildArenaObstacles() {
-    // Symmetric clearing cover boulders/watch posts around the central camp
+    // Readable clearing layout around the central camp: trees, rocks, supply boxes, and wooden barriers
     const cx = CANVAS_WIDTH / 2;
     const cy = CANVAS_HEIGHT / 2;
     return [
-      { x: cx - 260, y: cy - 155, radius: 26, kind: 'rock' },
-      { x: cx + 260, y: cy - 155, radius: 24, kind: 'rock' },
-      { x: cx - 280, y: cy + 165, radius: 25, kind: 'crate' },
-      { x: cx + 280, y: cy + 165, radius: 28, kind: 'rock' },
-      { x: cx - 430, y: cy, radius: 28, kind: 'pine' },
-      { x: cx + 430, y: cy, radius: 28, kind: 'pine' },
+      { x: cx - 210, y: cy + 115, w: 42, h: 34, shape: 'box', kind: 'crate' },
+      { x: cx + 225, y: cy - 110, w: 38, h: 38, shape: 'box', kind: 'crate' },
+      { x: cx - 320, y: cy - 125, w: 74, h: 18, shape: 'box', kind: 'barrier' },
+      { x: cx + 320, y: cy + 130, w: 74, h: 18, shape: 'box', kind: 'barrier' },
+      { x: cx - 255, y: cy - 195, radius: 26, shape: 'circle', kind: 'rock' },
+      { x: cx + 265, y: cy + 185, radius: 28, shape: 'circle', kind: 'rock' },
+      { x: cx + 425, y: cy - 165, radius: 24, shape: 'circle', kind: 'rock' },
+      { x: cx - 445, y: cy - 20, radius: 30, shape: 'circle', kind: 'pine' },
+      { x: cx + 445, y: cy + 10, radius: 30, shape: 'circle', kind: 'pine' },
+      { x: cx - 410, y: cy + 185, radius: 28, shape: 'circle', kind: 'pine' },
     ];
   }
 

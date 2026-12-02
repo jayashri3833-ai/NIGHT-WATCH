@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, SUPPLY_CONFIG } from '../config.js';
+import { PLAYABLE_BOUNDS, SUPPLY_CONFIG } from '../config.js';
 import { distance, pickWeighted, randomRange } from '../utils/math.js';
 
 /**
@@ -66,14 +66,22 @@ export class SupplyManager {
   }
 
   spawnRandomDrop(camp, obstacles = []) {
-    const margin = 80;
-    for (let attempt = 0; attempt < 15; attempt++) {
-      const x = randomRange(margin, CANVAS_WIDTH - margin);
-      const y = randomRange(margin + 20, CANVAS_HEIGHT - margin);
+    const pad = 34;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const x = randomRange(PLAYABLE_BOUNDS.left + pad, PLAYABLE_BOUNDS.right - pad);
+      const y = randomRange(PLAYABLE_BOUNDS.top + pad, PLAYABLE_BOUNDS.bottom - pad);
 
       // Avoid dropping right inside the central camp fire or on obstacles.
-      if (distance(x, y, camp.x, camp.y) < camp.barricadeRadius + 45) continue;
-      const blocked = obstacles.some((obs) => distance(x, y, obs.x, obs.y) < obs.radius + 26);
+      if (distance(x, y, camp.x, camp.y) < camp.barricadeRadius + 36) continue;
+      const blocked = obstacles.some((obs) => {
+        if (obs.shape === 'box') {
+          return (
+            Math.abs(x - obs.x) < obs.w * 0.5 + 24 &&
+            Math.abs(y - obs.y) < obs.h * 0.5 + 24
+          );
+        }
+        return distance(x, y, obs.x, obs.y) < obs.radius + 26;
+      });
       if (blocked) continue;
 
       this.spawnDropAt(x, y, this._pickDropType());
