@@ -73,6 +73,8 @@ export class EnemyController {
       chargeAngle: Math.PI / 2,
       chargeCooldown: 3.2,
       darknessCooldown: 4.5,
+      walkPhase: 0,
+      chargeTrail: [],
     };
 
     this.boss = boss;
@@ -116,6 +118,7 @@ export class EnemyController {
       isHiddenInFog: false,
       visibility: 1,
       fogRipplePhase: Math.random() * Math.PI * 2,
+      walkPhase: Math.random() * Math.PI * 2,
       flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
       repelDuration: 0,
       repelRewarded: false,
@@ -317,6 +320,7 @@ export class EnemyController {
       enemy.vy = dirY * enemy.speed * speedMult;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
+      enemy.walkPhase += dt * (4.5 + (Math.hypot(enemy.vx, enemy.vy) / Math.max(1, enemy.speed)) * 6.5);
 
       if (enemy.isRetreating || (enemy.isLightStaggered && enemy.inLanternBeam)) {
         enemy.repelDuration = (enemy.repelDuration || 0) + dt;
@@ -335,6 +339,16 @@ export class EnemyController {
     if (boss.attackTimer > 0) boss.attackTimer = Math.max(0, boss.attackTimer - dt);
     if (boss.hitFlashTimer > 0) boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
     if (boss.attackAnimTimer > 0) boss.attackAnimTimer = Math.max(0, boss.attackAnimTimer - dt);
+    boss.walkPhase = (boss.walkPhase || 0) + dt * 5.0;
+
+    if (boss.chargeTrail && boss.chargeTrail.length > 0) {
+      for (let i = boss.chargeTrail.length - 1; i >= 0; i--) {
+        boss.chargeTrail[i].ttl -= dt;
+        if (boss.chargeTrail[i].ttl <= 0) {
+          boss.chargeTrail.splice(i, 1);
+        }
+      }
+    }
 
     const hpRatio = boss.hp / boss.maxHp;
     const nextStage = hpRatio > 0.75 ? 1 : hpRatio > 0.5 ? 2 : hpRatio > 0.25 ? 3 : 4;
@@ -379,6 +393,9 @@ export class EnemyController {
       boss.vy = Math.sin(boss.chargeAngle) * chargeSpeed;
       boss.x += boss.vx * dt;
       boss.y += boss.vy * dt;
+      if (boss.chargeTrail.length < 8) {
+        boss.chargeTrail.push({ x: boss.x, y: boss.y, angle: boss.facingAngle, ttl: 0.22, maxTtl: 0.22 });
+      }
       if (boss.chargeTimer <= 0) {
         boss.bossState = 'APPROACH';
         boss.chargeCooldown = boss.stage === 4 ? 3.8 : BOSS_CONFIG.chargeInterval;

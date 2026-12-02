@@ -44,8 +44,13 @@ export class Game {
     // Transient frame effects (pure state data rendered by Renderer)
     this.projectiles = [];
     this.particles = [];
+    this.shockwaves = [];
     this.floatingTexts = [];
     this.fogPhase = 0;
+    this.damageFlashTimer = 0;
+    this.cameraShakeTimer = 0;
+    this.playerStepTimer = 0;
+    this.stateAnimTimer = 0;
 
     // Presentation modules
     this.renderer = new Renderer(canvas);
@@ -70,6 +75,13 @@ export class Game {
 
     this.state.onChange((nextState, _prevState, payload) => {
       this.input.clearInputs();
+      if (
+        nextState === GAME_STATES.VICTORY ||
+        nextState === GAME_STATES.FINAL_COMPLETE ||
+        nextState === GAME_STATES.GAME_OVER
+      ) {
+        this.stateAnimTimer = 0;
+      }
       this.hud.syncStateScreen(nextState, this.getSnapshot(), payload);
     });
 
@@ -94,8 +106,20 @@ export class Game {
         this.state.is(GAME_STATES.LEVEL_SELECT) ||
         this.state.is(GAME_STATES.LEVEL_INTRO)
       ) {
-        // Keep the watchfire gently flickering behind menu/intro backdrops; freeze all timers when PAUSED.
+        // Keep the watchfire and ambient forest mist gently animating behind menu/intro backdrops.
+        this.fogPhase += dt * 0.65;
         this.camp.flickerPhase += dt * 5.5;
+        this.hud.updateToast(dt);
+      } else if (
+        this.state.is(GAME_STATES.VICTORY) ||
+        this.state.is(GAME_STATES.FINAL_COMPLETE) ||
+        this.state.is(GAME_STATES.GAME_OVER)
+      ) {
+        this.stateAnimTimer += dt;
+        this.fogPhase += dt * 0.5;
+        this.camp.flickerPhase += dt * 5.0;
+        this._updateParticles(dt);
+        this._updateShockwaves(dt);
         this.hud.updateToast(dt);
       }
 
@@ -200,7 +224,12 @@ export class Game {
     this.storm.reset(cfg);
     this.projectiles = [];
     this.particles = [];
+    this.shockwaves = [];
     this.floatingTexts = [];
+    this.damageFlashTimer = 0;
+    this.cameraShakeTimer = 0;
+    this.playerStepTimer = 0;
+    this.stateAnimTimer = 0;
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
@@ -247,7 +276,12 @@ export class Game {
     this.storm.reset(cfg);
     this.projectiles = [];
     this.particles = [];
+    this.shockwaves = [];
     this.floatingTexts = [];
+    this.damageFlashTimer = 0;
+    this.cameraShakeTimer = 0;
+    this.playerStepTimer = 0;
+    this.stateAnimTimer = 0;
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
@@ -275,13 +309,20 @@ export class Game {
     this.level.reset();
     this.projectiles = [];
     this.particles = [];
+    this.shockwaves = [];
     this.floatingTexts = [];
+    this.damageFlashTimer = 0;
+    this.cameraShakeTimer = 0;
+    this.playerStepTimer = 0;
+    this.stateAnimTimer = 0;
     this.state.transitionTo(GAME_STATES.MENU);
   }
 
   update(dt) {
     // 1. Update core world timers & systems
     this.fogPhase += dt;
+    if (this.damageFlashTimer > 0) this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt * 2.4);
+    if (this.cameraShakeTimer > 0) this.cameraShakeTimer = Math.max(0, this.cameraShakeTimer - dt * 4.5);
     const isDefence = this.level.phase === 'DEFENCE';
     const cfg = this.level.getCurrentConfig();
     const levelEvents = this.level.update(dt);
@@ -331,9 +372,30 @@ export class Game {
       this.hud.showToast('Step 2: Defence — Repel the threat & protect the camp!');
     }
 
-    // 3. Projectiles, particles & floating feedback text
+    // 3. Projectiles, particles, shockwaves, footsteps & floating feedback text
+    if (this.player.isMoving) {
+      const stepInterval = this.player.isSprinting ? 0.14 : 0.28;
+      this.playerStepTimer += dt;
+      if (this.playerStepTimer >= stepInterval && this.particles.length < 130) {
+        this.playerStepTimer = 0;
+        this.particles.push({
+          x: this.player.x + randomRange(-5, 5),
+          y: this.player.y + randomRange(-5, 5),
+          vx: -this.player.vx * 0.12 + randomRange(-10, 10),
+          vy: -this.player.vy * 0.12 + randomRange(-10, 10),
+          size: this.player.isSprinting ? 2.8 : 2.1,
+          color: this.player.isSprinting ? 'rgba(203, 213, 225, 0.55)' : 'rgba(148, 163, 184, 0.42)',
+          ttl: 0.28,
+          maxTtl: 0.28,
+        });
+      }
+    } else {
+      this.playerStepTimer = 0;
+    }
+
     this._updateProjectiles(dt);
     this._updateParticles(dt);
+    this._updateShockwaves(dt);
     this._updateFloatingTexts(dt);
 
     // 4. Enemy controller & Boss patterns
@@ -418,8 +480,12 @@ export class Game {
       const clearResult = this.level.markNightCleared(scoreSummary.stars);
       this.hud.update(this.getSnapshot());
       if (this.level.isFinalNight()) {
+        this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fde047', 26, 190);
+        this._spawnShockwave(this.camp.x, this.camp.y, 260, '#fbbf24', 0.65);
         this.state.transitionTo(GAME_STATES.FINAL_COMPLETE, clearResult);
       } else {
+        this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fbbf24', 18, 165);
+        this._spawnShockwave(this.camp.x, this.camp.y, 210, '#34d399', 0.55);
         this.state.transitionTo(GAME_STATES.VICTORY, clearResult);
       }
     }
@@ -463,6 +529,9 @@ export class Game {
         const applied = this.player.takeDamage(STORM_CONFIG.branchDamage);
         if (applied) {
           this.level.recordPlayerDamage(STORM_CONFIG.branchDamage);
+          this.damageFlashTimer = 1.0;
+          this.cameraShakeTimer = 0.85;
+          this._spawnShockwave(this.player.x, this.player.y, 56, '#ef4444', 0.35);
           this.failureReason = 'The watchman was struck down by a falling storm branch.';
           this.audio.playPlayerHurt();
           this._spawnBurst(this.player.x, this.player.y, '#ef4444', 9, 130);
@@ -493,15 +562,24 @@ export class Game {
     }
     if (events.chargeStarted) {
       this.audio.playBossCharge();
+      this.cameraShakeTimer = Math.max(this.cameraShakeTimer, 0.55);
+      if (this.enemyController.boss) {
+        this._spawnShockwave(this.enemyController.boss.x, this.enemyController.boss.y, 72, '#ef4444', 0.36);
+      }
     }
     if (events.darknessDuration > 0) {
       this.lighting.triggerBossDarkness(events.darknessDuration);
       this.audio.playBossDarkness();
+      if (this.enemyController.boss) {
+        this._spawnShockwave(this.enemyController.boss.x, this.enemyController.boss.y, 135, '#a855f7', 0.48);
+      }
       this.hud.showToast('Boss Darkness Veil! Rely on your lantern!');
     }
     for (const repelled of events.repelledEnemies || []) {
       const pts = this.level.recordRepel(repelled);
       if (pts > 0) {
+        this._spawnShockwave(repelled.x, repelled.y, 44, '#fde047', 0.32);
+        this._spawnBurst(repelled.x, repelled.y, '#fde047', 7, 110);
         this._spawnFloatingText(repelled.x, repelled.y - 16, `+${pts} REPEL`, '#fde047');
       }
     }
@@ -532,6 +610,7 @@ export class Game {
     for (const drop of events.pickups || []) {
       this.level.recordSupplyPickup();
       this._spawnBurst(drop.x, drop.y, drop.color, 12, 130);
+      this._spawnShockwave(drop.x, drop.y, 52, drop.color, 0.36);
       this.hud.flashSupply(drop.type);
 
       if (drop.type === 'fuel') {
@@ -577,6 +656,8 @@ export class Game {
         this.level.recordKill(enemy, { allowScore: true });
         this._spawnBurst(enemy.x, enemy.y, '#dc2626', 24, 210);
         this._spawnBurst(enemy.x, enemy.y, '#fbbf24', 18, 175);
+        this._spawnShockwave(enemy.x, enemy.y, 180, '#fbbf24', 0.6);
+        this.cameraShakeTimer = Math.max(this.cameraShakeTimer, 0.7);
         this.supply.spawnDropAt(enemy.x - 16, enemy.y, 'fuel');
         this.supply.spawnDropAt(enemy.x + 16, enemy.y, 'ammo');
         const surgeSec = this.level.getCurrentConfig().finalSurgeSeconds || 16;
@@ -586,6 +667,7 @@ export class Game {
         this.audio.playEnemyKill();
         this.level.recordKill(enemy, { allowScore: allowKillScore });
         this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
+        this._spawnShockwave(enemy.x, enemy.y, enemy.radius * 2.6, enemy.color, 0.3);
 
         // Limited chance for slain hostile to drop supplies within active drop cap
         if (this.supply.drops.length < SUPPLY_CONFIG.maxActiveDrops && Math.random() < 0.22) {
@@ -598,6 +680,9 @@ export class Game {
       if (events.playerDamageAmount > 0) {
         this.level.recordPlayerDamage(events.playerDamageAmount);
       }
+      this.damageFlashTimer = 0.95;
+      this.cameraShakeTimer = Math.max(this.cameraShakeTimer, 0.65);
+      this._spawnShockwave(this.player.x, this.player.y, 50, '#ef4444', 0.3);
       this.failureReason = this.enemyController.boss
         ? 'The watchman fell to the Elder Nightfiend.'
         : 'The watchman was overwhelmed by forest creatures.';
@@ -609,6 +694,8 @@ export class Game {
       if (events.hazardDamageAmount > 0) {
         this.level.recordPlayerDamage(events.hazardDamageAmount);
       }
+      this.damageFlashTimer = Math.max(this.damageFlashTimer, 0.72);
+      this._spawnShockwave(this.player.x, this.player.y, 46, '#38bdf8', 0.3);
       this.failureReason = 'The watchman succumbed to the Freezing Mist hazard.';
       this.audio.playPlayerHurt();
       this._spawnBurst(this.player.x, this.player.y, '#38bdf8', 7, 110);
@@ -619,6 +706,8 @@ export class Game {
       if (events.campDamageAmount > 0) {
         this.level.recordCampDamage(events.campDamageAmount);
       }
+      this.cameraShakeTimer = Math.max(this.cameraShakeTimer, 0.45);
+      this._spawnShockwave(this.camp.x, this.camp.y, this.camp.barricadeRadius + 24, '#f97316', 0.32);
       this.audio.playCampHit();
       this._spawnBurst(this.camp.x, this.camp.y, '#f97316', 6, 95);
     }
@@ -649,6 +738,30 @@ export class Game {
     }
   }
 
+  _updateShockwaves(dt) {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.ttl -= dt;
+      if (sw.ttl <= 0) {
+        this.shockwaves.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnShockwave(x, y, maxRadius, color = '#fbbf24', duration = 0.36) {
+    if (this.shockwaves.length >= 24) {
+      this.shockwaves.shift();
+    }
+    this.shockwaves.push({
+      x,
+      y,
+      maxRadius,
+      color,
+      ttl: duration,
+      maxTtl: duration,
+    });
+  }
+
   _updateFloatingTexts(dt) {
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
@@ -673,6 +786,7 @@ export class Game {
 
   _spawnBurst(x, y, color, count, maxSpeed) {
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= 160) break;
       const angle = randomRange(0, Math.PI * 2);
       const speed = randomRange(maxSpeed * 0.3, maxSpeed);
       const life = randomRange(0.18, 0.42);
@@ -691,14 +805,19 @@ export class Game {
 
   getSnapshot() {
     return {
+      currentState: this.state.current,
       player: this.player,
       boss: this.enemyController.boss,
       enemies: this.enemyController.enemies,
       defeatingEnemies: this.enemyController.defeatingEnemies,
       projectiles: this.projectiles,
       particles: this.particles,
+      shockwaves: this.shockwaves,
       floatingTexts: this.floatingTexts,
       fogPhase: this.fogPhase,
+      damageFlashTimer: this.damageFlashTimer,
+      cameraShakeTimer: this.cameraShakeTimer,
+      stateAnimTimer: this.stateAnimTimer,
       hazards: this.hazards.hazards,
       storm: this.storm,
       camp: this.camp,

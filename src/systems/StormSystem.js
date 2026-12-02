@@ -33,9 +33,31 @@ export class StormSystem {
     this.lightningTimer = this.active ? randomRange(4.5, 8.0) : 0;
     this.thunderDelayTimer = -1;
     this.thunderShake = 0;
+    this.lightningBolts = [];
     this.branchTimer = this.active ? 3.2 : 0;
     this.branches = [];
     this.nextBranchId = 1;
+  }
+
+  _generateLightningBolt() {
+    const startX = randomRange(110, CANVAS_WIDTH - 110);
+    let x = startX;
+    let y = 0;
+    const points = [{ x, y }];
+    const steps = 6;
+    const targetH = randomRange(220, 420);
+    for (let i = 1; i <= steps; i++) {
+      x += randomRange(-42, 42);
+      y = (targetH / steps) * i;
+      points.push({ x, y });
+    }
+    const branch = [points[2], { x: points[2].x + randomRange(-55, 55), y: points[2].y + randomRange(45, 85) }];
+    this.lightningBolts.push({
+      points,
+      branch,
+      ttl: 0.28,
+      maxTtl: 0.28,
+    });
   }
 
   getWindVector() {
@@ -85,6 +107,12 @@ export class StormSystem {
     if (this.lightningFlash > 0) {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * 2.6);
     }
+    for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+      this.lightningBolts[i].ttl -= dt;
+      if (this.lightningBolts[i].ttl <= 0) {
+        this.lightningBolts.splice(i, 1);
+      }
+    }
     if (this.thunderShake > 0) {
       this.thunderShake = Math.max(0, this.thunderShake - dt * 2.3);
     }
@@ -96,6 +124,7 @@ export class StormSystem {
         STORM_CONFIG.lightningMaxInterval
       );
       this.lightningFlash = 1.0;
+      this._generateLightningBolt();
       this.thunderDelayTimer = randomRange(
         STORM_CONFIG.thunderDelayMin,
         STORM_CONFIG.thunderDelayMax

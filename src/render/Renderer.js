@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, GAME_STATES, PLAYABLE_BOUNDS } from '../config.js';
 import { clamp } from '../utils/math.js';
 
 /**
@@ -75,9 +75,14 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
 
-    const shake = snapshot.storm?.getShakeOffset?.() || { x: 0, y: 0 };
-    if (shake.x !== 0 || shake.y !== 0) {
-      ctx.translate(shake.x, shake.y);
+    if (snapshot.currentState !== GAME_STATES.PAUSED) {
+      const stormShake = snapshot.storm?.getShakeOffset?.() || { x: 0, y: 0 };
+      const hitMag = (snapshot.cameraShakeTimer || 0) * 5.2;
+      const sx = stormShake.x + (hitMag > 0.1 ? (Math.random() * 2 - 1) * hitMag : 0);
+      const sy = stormShake.y + (hitMag > 0.1 ? (Math.random() * 2 - 1) * hitMag : 0);
+      if (sx !== 0 || sy !== 0) {
+        ctx.translate(sx, sy);
+      }
     }
 
     this._drawTerrain(ctx, snapshot);
@@ -91,17 +96,21 @@ export class Renderer {
     this._drawProjectiles(ctx, snapshot.projectiles);
     this._drawPlayer(ctx, snapshot.player, snapshot.lighting);
     this._drawParticles(ctx, snapshot.particles);
+    this._drawShockwaves(ctx, snapshot.shockwaves);
     this._drawBorderForest(ctx);
     this._drawLightingLayer(ctx, snapshot);
     this._drawDynamicFogLayer(ctx, snapshot);
+    this._drawAmbientNightMist(ctx, snapshot);
     this._drawFogDisturbances(ctx, snapshot);
     this._drawHazardIndicators(ctx, snapshot.hazards);
     this._drawBranchWarnings(ctx, snapshot.storm);
-    this._drawBossWarnings(ctx, snapshot.boss);
+    this._drawBossWarnings(ctx, snapshot.boss, snapshot.fogPhase);
     this._drawStormOverlay(ctx, snapshot.storm);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot);
+    this._drawDamageVignette(ctx, snapshot);
     this._drawSupplyPromptsAndFloatingTexts(ctx, snapshot);
+    this._drawStateOutcomeEffect(ctx, snapshot);
     this._drawReticle(ctx, snapshot.mouse, snapshot.lighting);
 
     ctx.restore();
@@ -385,19 +394,42 @@ export class Renderer {
     ctx.lineTo(fx - 10, fy + 7);
     ctx.stroke();
 
-    // Watchfire flames scaled by fireLevel
+    // Watchfire flames scaled by fireLevel + multi-tongue campfire animation & rising embers
     const fireRatio = clamp(camp.fireLevel / camp.maxFireLevel, 0.08, 1);
-    const pulse = Math.sin(camp.flickerPhase) * 2.5;
-    const flameRadius = 8 + 11 * fireRatio + pulse;
+    const phase = camp.flickerPhase;
+    const pulse = Math.sin(phase) * 2.5 + Math.cos(phase * 1.9) * 1.4;
+    const flameRadius = 10 + 13 * fireRatio + pulse;
 
     const fireGrad = ctx.createRadialGradient(fx, fy, 2, fx, fy, flameRadius);
     fireGrad.addColorStop(0, '#fef08a');
-    fireGrad.addColorStop(0.55, '#f97316');
+    fireGrad.addColorStop(0.5, '#f97316');
     fireGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = fireGrad;
     ctx.beginPath();
     ctx.arc(fx, fy, flameRadius, 0, Math.PI * 2);
     ctx.fill();
+
+    // Dancing outer/inner flame tongues
+    for (let t = 0; t < 3; t++) {
+      const swayX = Math.sin(phase * 1.6 + t * 2.1) * (3.2 * fireRatio);
+      const liftY = -2.5 - (3.5 + t * 1.8) * fireRatio - Math.abs(Math.cos(phase * 1.3 + t)) * 3;
+      const tongueR = (6.5 - t * 1.4) * (0.55 + 0.45 * fireRatio);
+      ctx.fillStyle = t === 0 ? 'rgba(239, 68, 68, 0.72)' : t === 1 ? 'rgba(249, 115, 22, 0.84)' : 'rgba(254, 240, 138, 0.92)';
+      ctx.beginPath();
+      ctx.ellipse(fx + swayX, fy + liftY * 0.45, tongueR * 0.78, tongueR * 1.18, swayX * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rising procedural embers orbiting gently above hearth
+    for (let e = 0; e < 5; e++) {
+      const life = ((phase * 0.35 + e * 0.2) % 1);
+      const ex = fx + Math.sin(phase * 0.9 + e * 1.7) * (6 + life * 10);
+      const ey = fy - life * (14 + 12 * fireRatio);
+      ctx.fillStyle = `rgba(253, 224, 71, ${((1 - life) * 0.85 * fireRatio).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.5 - life * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -588,34 +620,93 @@ export class Renderer {
       const vis = clamp(enemy.visibility ?? 1, 0, 1);
       if (vis < 0.03) continue;
 
+      // Boss fast-charge afterimage echoes
+      if (enemy.isBoss && enemy.chargeTrail && enemy.chargeTrail.length > 0) {
+        ctx.save();
+        for (const echo of enemy.chargeTrail) {
+          const ea = clamp(echo.ttl / echo.maxTtl, 0, 1);
+          ctx.globalAlpha = ea * 0.34;
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(echo.x, echo.y, enemy.radius * (0.82 + 0.18 * ea), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      const walkPhase = enemy.walkPhase ?? enemy.fogRipplePhase ?? 0;
+      const walkWave = Math.sin(walkPhase);
+      const strideBob = Math.abs(Math.cos(walkPhase)) * 0.055;
       const lungeOffset = enemy.attackAnimTimer > 0
         ? Math.sin((enemy.attackAnimTimer / 0.16) * Math.PI) * 5.5
         : 0;
+      const retreatJitterX = enemy.isRetreating ? Math.sin(walkPhase * 4.5) * 2.1 : 0;
+      const retreatJitterY = enemy.isRetreating ? Math.cos(walkPhase * 4.2) * 2.1 : 0;
 
       ctx.save();
       ctx.globalAlpha = vis;
-      ctx.translate(enemy.x, enemy.y);
+      ctx.translate(enemy.x + retreatJitterX, enemy.y + retreatJitterY);
 
-      // Visible light-reaction shimmer ring when illuminated/vulnerable or retreating
+      // Visible light-reaction & enemy retreat effect
       if (enemy.isRetreating) {
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius + 5.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, enemy.radius + 6.5 + Math.sin(walkPhase * 3) * 1.6, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius + 5, 0, Math.PI * 2);
+        ctx.fill();
       } else if (enemy.isLightStaggered || enemy.isVulnerable) {
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(0, 0, enemy.radius + 4, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.rotate(enemy.facingAngle);
+      ctx.rotate(enemy.facingAngle + walkWave * (enemy.type === 'crawler' ? 0.12 : 0.07));
       if (lungeOffset > 0) {
         ctx.translate(lungeOffset, 0);
       }
 
+      // Procedural per-type movement limb/tendril animation
+      if (enemy.type === 'crawler') {
+        ctx.strokeStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : '#991b1b';
+        ctx.lineWidth = 2;
+        for (let leg = -1; leg <= 1; leg++) {
+          const swing = Math.sin(walkPhase * 1.8 + leg * 1.4) * 3.8;
+          ctx.beginPath();
+          ctx.moveTo(leg * 4, -enemy.radius * 0.7);
+          ctx.lineTo(leg * 4 + swing, -enemy.radius - 5);
+          ctx.moveTo(leg * 4, enemy.radius * 0.7);
+          ctx.lineTo(leg * 4 - swing, enemy.radius + 5);
+          ctx.stroke();
+        }
+      } else if (enemy.type === 'brute') {
+        const armSwing = walkWave * 4.2;
+        ctx.fillStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : '#c2410c';
+        ctx.beginPath();
+        ctx.arc(enemy.radius * 0.35 + armSwing, -enemy.radius * 0.85, 5.5, 0, Math.PI * 2);
+        ctx.arc(enemy.radius * 0.35 - armSwing, enemy.radius * 0.85, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!enemy.isBoss) {
+        // Forest Stalker creeping shadow stride
+        const clawSwing = walkWave * 3.5;
+        ctx.strokeStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : '#6b21a8';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -enemy.radius * 0.75);
+        ctx.lineTo(6 + clawSwing, -enemy.radius - 3.5);
+        ctx.moveTo(0, enemy.radius * 0.75);
+        ctx.lineTo(6 - clawSwing, enemy.radius + 3.5);
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.scale(1 + strideBob, 1 - strideBob * 0.6);
       ctx.fillStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : enemy.color;
       ctx.beginPath();
       ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
@@ -626,10 +717,10 @@ export class Renderer {
       ctx.stroke();
 
       if (enemy.isBoss) {
-        // Boss horns & inner obsidian core
+        // Boss horns & pulsing obsidian core
         ctx.fillStyle = '#450a0a';
         ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius * 0.56, 0, Math.PI * 2);
+        ctx.arc(0, 0, enemy.radius * (0.54 + 0.04 * walkWave), 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = '#fca5a5';
@@ -647,6 +738,18 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(enemy.radius * 0.55, 0, enemy.radius * 0.32, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+
+      // Retreat directional chevron indicator
+      if (enemy.isRetreating) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-enemy.radius - 6, -4);
+        ctx.lineTo(-enemy.radius - 11, 0);
+        ctx.lineTo(-enemy.radius - 6, 4);
+        ctx.stroke();
+      }
       ctx.restore();
 
       // Health bar if injured and visible
@@ -747,10 +850,22 @@ export class Renderer {
     ctx.fill();
     ctx.restore();
 
-    // Held brass lantern with idle/walking sway
+    // Held brass lantern with idle/walking sway + warm radial lantern glow
+    const lx = player.radius * 0.72 + lanternSway * 0.4;
+    const ly = 9.5 + lanternSway * 0.25;
+    if (lighting.isOn && !lighting.isBlackout()) {
+      const glowR = lighting.isFocused ? 18 : 13;
+      const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, glowR);
+      lg.addColorStop(0, `rgba(254, 240, 138, ${(0.72 * lighting.flickerIntensity).toFixed(2)})`);
+      lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(lx, ly, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = lighting.isOn ? '#fbbf24' : '#475569';
     ctx.beginPath();
-    ctx.arc(player.radius * 0.72 + lanternSway * 0.4, 9.5 + lanternSway * 0.25, 4.5, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.4;
@@ -781,6 +896,23 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawShockwaves(ctx, shockwaves = []) {
+    if (!shockwaves || shockwaves.length === 0) return;
+    ctx.save();
+    for (const sw of shockwaves) {
+      const t = clamp(sw.ttl / sw.maxTtl, 0, 1);
+      const progress = 1 - t;
+      const radius = 8 + (sw.maxRadius - 8) * progress;
+      ctx.globalAlpha = t * 0.75;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 2.8 * t + 0.8;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -913,7 +1045,9 @@ export class Renderer {
 
     if (cone.active) {
       const warmBeam = ctx.createRadialGradient(player.x, player.y, 8, player.x, player.y, cone.range);
-      warmBeam.addColorStop(0, `rgba(253, 224, 71, ${0.15 * lighting.flickerIntensity})`);
+      const beamAlpha = lighting.isFocused ? 0.24 : 0.16;
+      warmBeam.addColorStop(0, `rgba(253, 224, 71, ${(beamAlpha * lighting.flickerIntensity).toFixed(3)})`);
+      warmBeam.addColorStop(0.65, `rgba(251, 191, 36, ${(beamAlpha * 0.45 * lighting.flickerIntensity).toFixed(3)})`);
       warmBeam.addColorStop(1, 'rgba(253, 224, 71, 0)');
       ctx.fillStyle = warmBeam;
       ctx.beginPath();
@@ -926,6 +1060,25 @@ export class Renderer {
         player.aimAngle + cone.halfAngle
       );
       ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawAmbientNightMist(ctx, snapshot) {
+    const cfg = snapshot.level.getCurrentConfig();
+    if (cfg.hauntedFog) return;
+    const phase = snapshot.fogPhase || 0;
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 340 + phase * (12 + i * 3)) % (CANVAS_WIDTH + 300)) - 150;
+      const y = i % 2 === 0 ? 78 + Math.sin(phase * 0.4 + i) * 14 : CANVAS_HEIGHT - 84 + Math.cos(phase * 0.35 + i) * 14;
+      const grad = ctx.createRadialGradient(x, y, 12, x, y, 165);
+      grad.addColorStop(0, 'rgba(148, 178, 198, 0.075)');
+      grad.addColorStop(1, 'rgba(148, 178, 198, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, 165, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -946,7 +1099,7 @@ export class Renderer {
     fctx.fillStyle = `rgba(148, 172, 184, ${(0.24 * density).toFixed(3)})`;
     fctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Drifting fog banks moving across the forest clearing
+    // Drifting fog banks moving across the forest clearing (dual parallax layers)
     for (let i = 0; i < 9; i++) {
       const bandX = ((i * 210 + fogPhase * (18 + (i % 3) * 8)) % (CANVAS_WIDTH + 320)) - 160;
       const bandY = 85 + ((i * 115) % (CANVAS_HEIGHT - 160)) + Math.sin(fogPhase * 0.7 + i) * 18;
@@ -957,6 +1110,18 @@ export class Renderer {
       fctx.fillStyle = g;
       fctx.beginPath();
       fctx.arc(bandX, bandY, r, 0, Math.PI * 2);
+      fctx.fill();
+    }
+    for (let i = 0; i < 5; i++) {
+      const wispX = CANVAS_WIDTH + 160 - ((i * 290 + fogPhase * (26 + i * 4)) % (CANVAS_WIDTH + 320));
+      const wispY = 120 + ((i * 145) % (CANVAS_HEIGHT - 220)) + Math.cos(fogPhase * 0.9 + i) * 24;
+      const wr = 110 + (i % 2) * 30;
+      const wg = fctx.createRadialGradient(wispX, wispY, 10, wispX, wispY, wr);
+      wg.addColorStop(0, 'rgba(203, 213, 225, 0.16)');
+      wg.addColorStop(1, 'rgba(203, 213, 225, 0)');
+      fctx.fillStyle = wg;
+      fctx.beginPath();
+      fctx.arc(wispX, wispY, wr, 0, Math.PI * 2);
       fctx.fill();
     }
 
@@ -1180,7 +1345,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawBossWarnings(ctx, boss) {
+  _drawBossWarnings(ctx, boss, phase = 0) {
     if (!boss) return;
     if (boss.bossState !== 'CHARGE_WARN' && boss.bossState !== 'DARKNESS_WARN') return;
 
@@ -1188,10 +1353,12 @@ export class Renderer {
     ctx.save();
 
     if (boss.bossState === 'CHARGE_WARN') {
-      // Predictable dashed charge-path corridor + directional chevrons
+      // Predictable dashed charge-path corridor + animated directional chevrons
       const length = 340;
-      const ex = boss.x + Math.cos(boss.chargeAngle) * length;
-      const ey = boss.y + Math.sin(boss.chargeAngle) * length;
+      const cos = Math.cos(boss.chargeAngle);
+      const sin = Math.sin(boss.chargeAngle);
+      const ex = boss.x + cos * length;
+      const ey = boss.y + sin * length;
 
       ctx.strokeStyle = `rgba(239, 68, 68, ${(0.22 + 0.25 * progress).toFixed(2)})`;
       ctx.lineWidth = boss.radius * 1.5;
@@ -1210,6 +1377,22 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Moving warning chevrons rushing along charge vector
+      const chevronOffset = (phase * 140) % 60;
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 2.4;
+      for (let d = 55 + chevronOffset; d < length - 20; d += 60) {
+        const cx = boss.x + cos * d;
+        const cy = boss.y + sin * d;
+        const perpX = -sin * 10;
+        const perpY = cos * 10;
+        ctx.beginPath();
+        ctx.moveTo(cx - cos * 9 + perpX, cy - sin * 9 + perpY);
+        ctx.lineTo(cx + cos * 6, cy + sin * 6);
+        ctx.lineTo(cx - cos * 9 - perpX, cy - sin * 9 - perpY);
+        ctx.stroke();
+      }
+
       // Contracting danger ring around boss
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 3;
@@ -1217,11 +1400,17 @@ export class Renderer {
       ctx.arc(boss.x, boss.y, boss.radius + 26 * (1 - progress), 0, Math.PI * 2);
       ctx.stroke();
     } else if (boss.bossState === 'DARKNESS_WARN') {
-      // Contracting violet-black warning ring for Darkness Veil
+      // Contracting violet-black warning ring + rotating dark rune arcs
       ctx.strokeStyle = '#a855f7';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(boss.x, boss.y, boss.radius + 44 * (1 - progress), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 22, phase * 3, phase * 3 + Math.PI * 1.15);
       ctx.stroke();
 
       ctx.fillStyle = `rgba(88, 28, 135, ${(0.18 + 0.25 * progress).toFixed(2)})`;
@@ -1242,10 +1431,37 @@ export class Renderer {
     if (!storm?.active) return;
     ctx.save();
 
-    // Subtle lightning illumination wash (never blocks HUD/entities)
+    // Subtle lightning illumination wash & procedural jagged lightning bolts
     if (storm.lightningFlash > 0.01) {
       ctx.fillStyle = `rgba(224, 242, 254, ${(storm.lightningFlash * 0.24).toFixed(3)})`;
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    if (storm.lightningBolts && storm.lightningBolts.length > 0) {
+      for (const bolt of storm.lightningBolts) {
+        const alpha = clamp(bolt.ttl / bolt.maxTtl, 0, 1);
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(alpha * 0.65).toFixed(2)})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        bolt.points.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(248, 250, 252, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        if (bolt.branch && bolt.branch.length >= 2) {
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(bolt.branch[0].x, bolt.branch[0].y);
+          ctx.lineTo(bolt.branch[1].x, bolt.branch[1].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // Animated wind-angled rain streaks kept semi-transparent for readability
@@ -1260,6 +1476,77 @@ export class Renderer {
     ctx.stroke();
 
     ctx.restore();
+  }
+
+  _drawDamageVignette(ctx, snapshot) {
+    const hurtAlpha = clamp(snapshot.damageFlashTimer || 0, 0, 1);
+    const campFlash = clamp((snapshot.camp?.damageFlashTimer || 0) / 0.22, 0, 1);
+    if (hurtAlpha <= 0.01 && campFlash <= 0.01) return;
+
+    ctx.save();
+    if (hurtAlpha > 0.01) {
+      const vg = ctx.createRadialGradient(
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_HEIGHT * 0.34,
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_WIDTH * 0.64
+      );
+      vg.addColorStop(0, 'rgba(220, 38, 38, 0)');
+      vg.addColorStop(1, `rgba(220, 38, 38, ${(hurtAlpha * 0.38).toFixed(3)})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+    if (campFlash > 0.01) {
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(campFlash * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, CANVAS_WIDTH - 8, CANVAS_HEIGHT - 8);
+    }
+    ctx.restore();
+  }
+
+  _drawStateOutcomeEffect(ctx, snapshot) {
+    const st = snapshot.currentState;
+    const t = snapshot.stateAnimTimer || 0;
+    if (st === GAME_STATES.VICTORY || st === GAME_STATES.FINAL_COMPLETE) {
+      const fadeIn = clamp(t / 0.85, 0, 1);
+      ctx.save();
+      const dawnGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+      dawnGrad.addColorStop(0, `rgba(251, 191, 36, ${(0.24 * fadeIn).toFixed(3)})`);
+      dawnGrad.addColorStop(0.55, `rgba(56, 189, 248, ${(0.1 * fadeIn).toFixed(3)})`);
+      dawnGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = dawnGrad;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+      // Gentle rising celebratory dawn motes
+      for (let i = 0; i < 12; i++) {
+        const life = (t * 0.45 + i * 0.13) % 1;
+        const mx = 120 + ((i * 97) % (CANVAS_WIDTH - 240)) + Math.sin(t * 2 + i) * 18;
+        const my = CANVAS_HEIGHT - life * (CANVAS_HEIGHT * 0.75);
+        ctx.fillStyle = `rgba(254, 240, 138, ${((1 - life) * 0.55 * fadeIn).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (st === GAME_STATES.GAME_OVER) {
+      const fadeIn = clamp(t / 0.9, 0, 1);
+      ctx.save();
+      const defeatGrad = ctx.createRadialGradient(
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_HEIGHT * 0.2,
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_WIDTH * 0.65
+      );
+      defeatGrad.addColorStop(0, 'rgba(127, 29, 29, 0.04)');
+      defeatGrad.addColorStop(1, `rgba(69, 10, 10, ${(0.48 * fadeIn).toFixed(3)})`);
+      ctx.fillStyle = defeatGrad;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      ctx.restore();
+    }
   }
 
   _drawReticle(ctx, mouse, lighting) {
