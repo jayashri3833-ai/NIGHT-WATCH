@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, LANTERN_CONFIG, PLAYABLE_BOUNDS } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS } from '../config.js';
 import { clamp } from '../utils/math.js';
 
 /**
@@ -452,6 +452,16 @@ export class Renderer {
     for (const enemy of enemies) {
       ctx.save();
       ctx.translate(enemy.x, enemy.y);
+
+      // Visible light-reaction shimmer ring when recoiling / slowed by direct lantern beam
+      if (enemy.isLightStaggered) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.58)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius + 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.rotate(enemy.facingAngle);
 
       ctx.fillStyle = enemy.hitFlashTimer > 0 ? '#ffffff' : enemy.color;
@@ -632,10 +642,12 @@ export class Renderer {
     lctx.arc(fx, fy, campRadius, 0, Math.PI * 2);
     lctx.fill();
 
-    // 2. Player personal close aura
-    const auraR = LANTERN_CONFIG.personalAuraRadius;
+    // 2. Player adjustable circular lantern aura
+    const auraR = lighting.getAuraRadius();
+    const auraAlpha = lighting.isOn ? 0.92 * lighting.flickerIntensity : 0.65;
     const auraMask = lctx.createRadialGradient(player.x, player.y, 6, player.x, player.y, auraR);
-    auraMask.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+    auraMask.addColorStop(0, `rgba(0, 0, 0, ${auraAlpha})`);
+    auraMask.addColorStop(0.6, `rgba(0, 0, 0, ${(auraAlpha * 0.62).toFixed(3)})`);
     auraMask.addColorStop(1, 'rgba(0, 0, 0, 0)');
     lctx.fillStyle = auraMask;
     lctx.beginPath();
@@ -697,6 +709,16 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(fx, fy, campRadius * 0.85, 0, Math.PI * 2);
     ctx.fill();
+
+    if (lighting.isOn) {
+      const warmAura = ctx.createRadialGradient(player.x, player.y, 4, player.x, player.y, auraR);
+      warmAura.addColorStop(0, `rgba(251, 191, 36, ${0.16 * lighting.flickerIntensity})`);
+      warmAura.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = warmAura;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, auraR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (cone.active) {
       const warmBeam = ctx.createRadialGradient(player.x, player.y, 8, player.x, player.y, cone.range);

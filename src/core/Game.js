@@ -1,4 +1,4 @@
-import { GAME_STATES, PLAYER_CONFIG } from '../config.js';
+import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG } from '../config.js';
 import { AudioManager } from './AudioManager.js';
 import { GameStateManager } from './GameStateManager.js';
 import { InputManager } from './InputManager.js';
@@ -206,6 +206,7 @@ export class Game {
       camp: this.camp,
       supply: this.supply,
       obstacles: this.level.obstacles,
+      lighting: this.lighting,
     });
     this._processCollisionEvents(collisionEvents);
 
@@ -272,8 +273,14 @@ export class Game {
 
     for (const drop of events.pickups) {
       this.audio.playPickup();
-      if (drop.type === 'fuel' && this.lighting.fuel < 50) {
-        this.lighting.refuel(25);
+      if (drop.type === 'fuel') {
+        const restored = this.lighting.refuel(LANTERN_CONFIG.pickupEnergyRestore);
+        if (restored) {
+          this.hud.showToast(
+            `Collected +${drop.amount} ${drop.label} (+${LANTERN_CONFIG.pickupEnergyRestore}% Light)`
+          );
+          continue;
+        }
       }
       this.hud.showToast(`Collected +${drop.amount} ${drop.label}`);
     }

@@ -74,16 +74,23 @@ export const CAMP_CONFIG = Object.freeze({
 
 export const LANTERN_CONFIG = Object.freeze({
   maxFuel: 100,
-  burnNormalPerSec: 2.2,
-  burnFocusPerSec: 5.5,
-  passiveRechargePerSec: 1.0,
-  normalRange: 300,
+  burnNormalPerSec: 2.3,
+  burnFocusPerSec: 5.8,
+  passiveRechargePerSec: 1.4,
+  normalRange: 295,
   normalHalfAngle: 0.42, // radians (~24 deg each side)
   focusRange: 430,
   focusHalfAngle: 0.23,
-  personalAuraRadius: 56,
-  lowFuelThreshold: 22,
-  refuelGainPerUnit: 38,
+  personalAuraRadius: 78,
+  offAuraRadius: 42,
+  lowFuelThreshold: 24,
+  refuelGainPerUnit: 42,
+  pickupEnergyRestore: 22,
+  levels: [
+    { id: 'low', label: 'LOW', radiusMult: 0.72, auraMult: 0.78, drainMult: 0.58 },
+    { id: 'std', label: 'STD', radiusMult: 1.0, auraMult: 1.0, drainMult: 1.0 },
+    { id: 'high', label: 'HIGH', radiusMult: 1.28, auraMult: 1.32, drainMult: 1.65 },
+  ],
 });
 
 export const SUPPLY_CONFIG = Object.freeze({

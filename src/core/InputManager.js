@@ -11,6 +11,7 @@ export class InputManager {
     this.keysJustPressed = new Set();
     this.mouseButtonsDown = new Set();
     this.mouseJustPressed = new Set();
+    this.wheelDelta = 0;
     this.mouse = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 };
 
     this._onKeyDown = this._handleKeyDown.bind(this);
@@ -18,6 +19,7 @@ export class InputManager {
     this._onMouseMove = this._handleMouseMove.bind(this);
     this._onMouseDown = this._handleMouseDown.bind(this);
     this._onMouseUp = this._handleMouseUp.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
     this._onContextMenu = (e) => e.preventDefault();
     this._onBlur = this._handleBlur.bind(this);
 
@@ -27,6 +29,7 @@ export class InputManager {
     canvas.addEventListener('mousemove', this._onMouseMove);
     canvas.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('mouseup', this._onMouseUp);
+    canvas.addEventListener('wheel', this._onWheel, { passive: false });
     canvas.addEventListener('contextmenu', this._onContextMenu);
   }
 
@@ -66,11 +69,18 @@ export class InputManager {
     this.mouseButtonsDown.delete(e.button);
   }
 
+  _handleWheel(e) {
+    e.preventDefault();
+    if (e.deltaY < 0) this.wheelDelta += 1;
+    else if (e.deltaY > 0) this.wheelDelta -= 1;
+  }
+
   _handleBlur() {
     this.keysDown.clear();
     this.keysJustPressed.clear();
     this.mouseButtonsDown.clear();
     this.mouseJustPressed.clear();
+    this.wheelDelta = 0;
   }
 
   isKeyDown(code) {
@@ -87,6 +97,12 @@ export class InputManager {
 
   wasMousePressed(button = 0) {
     return this.mouseJustPressed.has(button);
+  }
+
+  getWheelStep() {
+    if (this.wheelDelta > 0) return 1;
+    if (this.wheelDelta < 0) return -1;
+    return 0;
   }
 
   getMovementVector() {
@@ -107,6 +123,7 @@ export class InputManager {
   endFrame() {
     this.keysJustPressed.clear();
     this.mouseJustPressed.clear();
+    this.wheelDelta = 0;
   }
 
   destroy() {
@@ -116,6 +133,7 @@ export class InputManager {
     this.canvas.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
   }
 }

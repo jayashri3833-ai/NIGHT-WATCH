@@ -139,7 +139,7 @@ export class CollisionSystem {
    * Resolves all active collisions for a simulation tick and returns
    * structured events (hits, kills, pickups, playerDamage, campDamage).
    */
-  resolveFrame({ player, enemyController, projectiles, camp, supply, obstacles }) {
+  resolveFrame({ player, enemyController, projectiles, camp, supply, obstacles, lighting }) {
     const events = {
       hits: [],
       kills: [],
@@ -229,8 +229,20 @@ export class CollisionSystem {
         const enemy = enemies[eIdx];
         if (this.circleIntersects(proj.x, proj.y, proj.radius, enemy.x, enemy.y, enemy.radius)) {
           const hitAngle = Math.atan2(proj.vy, proj.vx);
-          const outcome = enemyController.damageEnemy(eIdx, proj.damage, hitAngle, 14);
-          events.hits.push({ x: proj.x, y: proj.y, color: enemy.color });
+          // Tactical lighting modifier: targets in deep shadow resist damage; focus-lit targets take bonus damage
+          let damageMult = 1;
+          if (enemy.illumination < 0.25) {
+            damageMult = 0.65;
+          } else if (lighting?.isFocused && enemy.inLanternBeam) {
+            damageMult = 1.3;
+          }
+          const finalDamage = Math.max(1, Math.round(proj.damage * damageMult));
+          const outcome = enemyController.damageEnemy(eIdx, finalDamage, hitAngle, 14);
+          events.hits.push({
+            x: proj.x,
+            y: proj.y,
+            color: damageMult > 1 ? '#fef08a' : enemy.color,
+          });
           if (outcome?.killed) {
             events.kills.push(outcome.enemy);
           }

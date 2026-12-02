@@ -1,4 +1,4 @@
-import { GAME_STATES, LEVELS } from '../config.js';
+import { GAME_STATES, LANTERN_CONFIG, LEVELS } from '../config.js';
 
 /**
  * Manages DOM-based HUD bars, main menu sub-panels (Home, How to Play, Level Selection,
@@ -322,9 +322,17 @@ export class HUDManager {
     if (this.el.barStamina) this.el.barStamina.style.width = `${stamPct}%`;
     if (this.el.valStamina) this.el.valStamina.textContent = `${Math.round(stamPct)}`;
 
-    if (this.el.barLantern) this.el.barLantern.style.width = `${lanternPct}%`;
+    if (this.el.barLantern) {
+      this.el.barLantern.style.width = `${lanternPct}%`;
+      this.el.barLantern.classList.toggle(
+        'low-energy',
+        lighting.isOn && lighting.fuel <= LANTERN_CONFIG.lowFuelThreshold
+      );
+    }
     if (this.el.valLantern) {
-      this.el.valLantern.textContent = lighting.isOn ? `${Math.round(lanternPct)}%` : 'OFF';
+      this.el.valLantern.textContent = lighting.isOn
+        ? `${Math.round(lanternPct)}% ${lighting.getModeLabel()}`
+        : `OFF ${Math.round(lanternPct)}%`;
     }
 
     if (this.el.barCampHp) this.el.barCampHp.style.width = `${campHpPct}%`;

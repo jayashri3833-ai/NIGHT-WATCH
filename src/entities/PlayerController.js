@@ -97,15 +97,41 @@ export class PlayerController {
       this.idlePhase += dt * 3.1;
     }
 
-    // Lantern toggle (F) & High-Beam Focus (Right Mouse Button)
+    // Lantern toggle (F), Adjustable Radius (Q / Mouse Wheel / [ ]), Focus Beam (RMB), Refuel (R)
     if (input.wasKeyPressed('KeyF')) {
       const toggled = lighting.toggle();
       if (toggled) {
         events.sounds.push('lanternToggle');
+        events.toasts.push(lighting.isOn ? `Lantern ON (${lighting.getModeLabel()})` : 'Lantern OFF (Recharging)');
       } else {
-        events.toasts.push('Lantern out of fuel');
+        events.toasts.push('Lantern out of energy — press R with Fuel');
       }
     }
+
+    const wheelStep = input.getWheelStep();
+    const bracketStep =
+      (input.wasKeyPressed('BracketRight') ? 1 : 0) -
+      (input.wasKeyPressed('BracketLeft') ? 1 : 0);
+    const radiusStep = wheelStep || bracketStep;
+    if (radiusStep !== 0 && lighting.adjustRadius(radiusStep)) {
+      events.sounds.push('lanternToggle');
+      events.toasts.push(`Lantern Radius: ${lighting.getLevelConfig().label}`);
+    } else if (input.wasKeyPressed('KeyQ')) {
+      const nextCfg = lighting.cycleRadiusLevel();
+      events.sounds.push('lanternToggle');
+      events.toasts.push(`Lantern Radius: ${nextCfg.label}`);
+    }
+
+    if (input.wasKeyPressed('KeyR')) {
+      const refuelResult = lighting.refuelFromSupply(supply);
+      if (refuelResult.performed) {
+        events.sounds.push('pickup');
+      }
+      if (refuelResult.message) {
+        events.toasts.push(refuelResult.message);
+      }
+    }
+
     lighting.setFocused(input.isMouseDown(2));
 
     // Use Medkit (H)

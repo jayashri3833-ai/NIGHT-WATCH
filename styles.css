@@ -101,7 +101,7 @@ body {
 
 .stat-row {
   display: grid;
-  grid-template-columns: 74px 1fr 48px;
+  grid-template-columns: 74px 1fr 68px;
   align-items: center;
   gap: 8px;
   font-size: 11px;
@@ -135,6 +135,15 @@ body {
 .bar-fill.hp { background: linear-gradient(90deg, #dc2626, #ef4444); }
 .bar-fill.stamina { background: linear-gradient(90deg, #0284c7, #38bdf8); }
 .bar-fill.lantern { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.bar-fill.lantern.low-energy {
+  background: linear-gradient(90deg, #dc2626, #f59e0b);
+  animation: lanternLowPulse 0.75s ease-in-out infinite;
+}
+
+@keyframes lanternLowPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
 .bar-fill.camp { background: linear-gradient(90deg, #059669, #34d399); }
 .bar-fill.fire { background: linear-gradient(90deg, #ea580c, #f59e0b); }
 .bar-fill.dawn { background: linear-gradient(90deg, #6366f1, #fbbf24); }

@@ -40,6 +40,9 @@ export class EnemyController {
       facingAngle: 0,
       hitFlashTimer: 0,
       illumination: 0,
+      inLanternBeam: false,
+      isLightStaggered: false,
+      flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
     });
   }
 
@@ -88,17 +91,44 @@ export class EnemyController {
       if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
 
       enemy.illumination = lighting.getIlluminationAt(enemy.x, enemy.y, player, camp);
+      enemy.inLanternBeam = lighting.isInLanternCone(enemy.x, enemy.y, player);
+      enemy.isLightStaggered = false;
 
       const target = this._chooseTarget(enemy, player, camp);
       const angle = angleBetween(enemy.x, enemy.y, target.x, target.y);
       enemy.facingAngle = angle;
 
-      // Enemies slow down when caught inside direct light beam / bright watchfire.
-      const inBrightBeam = lighting.isInLanternCone(enemy.x, enemy.y, player);
-      const speedMult = inBrightBeam ? enemy.lightSlowFactor : 1;
+      // Light affects movement & behavior based on enemy type and beam intensity
+      let dirX = Math.cos(angle);
+      let dirY = Math.sin(angle);
+      let speedMult = 1;
 
-      enemy.vx = Math.cos(angle) * enemy.speed * speedMult;
-      enemy.vy = Math.sin(angle) * enemy.speed * speedMult;
+      if (enemy.inLanternBeam || enemy.illumination >= 0.45) {
+        speedMult = enemy.lightSlowFactor;
+
+        if (enemy.type === 'stalker' && lighting.isFocused && enemy.inLanternBeam) {
+          // Focus beam actively pushes back and staggers photophobic Shadow Stalkers
+          const awayAngle = angleBetween(player.x, player.y, enemy.x, enemy.y);
+          dirX = Math.cos(awayAngle);
+          dirY = Math.sin(awayAngle);
+          speedMult = 0.42;
+          enemy.isLightStaggered = true;
+        } else if (enemy.type === 'crawler' && enemy.inLanternBeam) {
+          // Night Crawlers flinch & veer laterally when caught in direct lantern light
+          const tangentAngle = angle + enemy.flinchSign * 0.65;
+          dirX = Math.cos(tangentAngle);
+          dirY = Math.sin(tangentAngle);
+          enemy.isLightStaggered = true;
+        } else if (enemy.inLanternBeam) {
+          enemy.isLightStaggered = true;
+        }
+      } else if (enemy.type === 'stalker' && enemy.illumination < 0.2) {
+        // Shadow Stalkers surge faster in deep darkness
+        speedMult = 1.16;
+      }
+
+      enemy.vx = dirX * enemy.speed * speedMult;
+      enemy.vy = dirY * enemy.speed * speedMult;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
     }
