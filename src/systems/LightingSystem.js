@@ -45,6 +45,15 @@ export class LightingSystem {
     this.blackoutState = 'NONE'; // 'NONE' | 'WARNING' | 'ACTIVE'
     this.blackoutTimer = this.outageEnabled ? 11.0 : 0;
     this.flickerDipTimer = 0;
+    this.bossDarknessTimer = 0;
+  }
+
+  triggerBossDarkness(duration = 3.8) {
+    this.bossDarknessTimer = Math.max(this.bossDarknessTimer, duration);
+  }
+
+  isBossDarknessActive() {
+    return this.bossDarknessTimer > 0;
   }
 
   getLevelConfig() {
@@ -215,6 +224,10 @@ export class LightingSystem {
       baseFlicker = clamp(lowRatio * 0.6 + wave * 0.4, 0.28, 1);
     }
 
+    if (this.bossDarknessTimer > 0) {
+      this.bossDarknessTimer = Math.max(0, this.bossDarknessTimer - dt);
+    }
+
     if (this.outageEnabled) {
       if (activeBlackout) {
         this.flickerIntensity = 0.28;
@@ -227,6 +240,9 @@ export class LightingSystem {
         this.flickerIntensity = Math.min(baseFlicker, unstable);
         this.campFlickerFactor = clamp(unstable * 0.95, 0.42, 1);
       }
+    } else if (this.bossDarknessTimer > 0) {
+      this.flickerIntensity = Math.min(baseFlicker, 0.78);
+      this.campFlickerFactor = 0.42;
     } else {
       this.flickerIntensity = baseFlicker;
       this.campFlickerFactor = 1;

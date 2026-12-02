@@ -166,6 +166,7 @@ export class Game {
     this.floatingTexts = [];
     this.restorePromptShown = false;
     this.killPromptShown = false;
+    this.bossPromptShown = false;
 
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
@@ -198,6 +199,7 @@ export class Game {
     this.floatingTexts = [];
     this.restorePromptShown = false;
     this.killPromptShown = false;
+    this.bossPromptShown = false;
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
@@ -278,8 +280,9 @@ export class Game {
     this._updateParticles(dt);
     this._updateFloatingTexts(dt);
 
-    // 4. Enemy controller
-    this.enemyController.update(dt, this.level, this.player, this.camp, this.lighting);
+    // 4. Enemy controller & Boss patterns
+    const bossEvents = this.enemyController.update(dt, this.level, this.player, this.camp, this.lighting);
+    this._processBossEvents(bossEvents);
 
     // 5. Collision resolution
     const collisionEvents = this.collision.resolveFrame({
@@ -318,6 +321,14 @@ export class Game {
           this.killPromptShown = true;
           const req = this.level.getCurrentConfig().requiredKills;
           this.hud.showToast(`Sunrise here! Eliminate ${req - this.level.nightKills} more hostiles!`);
+        }
+        return;
+      }
+
+      if (this.level.getCurrentConfig().hasBoss && !this.enemyController.bossDefeated) {
+        if (!this.bossPromptShown) {
+          this.bossPromptShown = true;
+          this.hud.showToast('Sunrise blocked! Defeat the Elder Nightfiend!');
         }
         return;
       }
@@ -381,6 +392,35 @@ export class Game {
     }
   }
 
+  _processBossEvents(events) {
+    if (!events) return;
+    if (events.bossSpawned) {
+      this.audio.playBossTelegraph();
+      this.hud.showToast('The Elder Nightfiend approaches the camp!');
+    }
+    if (events.stageChanged === 2) {
+      this.audio.playBossTelegraph();
+      this.hud.showToast('Boss Stage 2 — Watch out for Fast Charge!');
+    } else if (events.stageChanged === 3) {
+      this.audio.playBossTelegraph();
+      this.hud.showToast('Boss Stage 3 — Darkness Veil incoming!');
+    } else if (events.stageChanged === 4) {
+      this.audio.playBossTelegraph();
+      this.hud.showToast('Boss Stage 4 — Final Aggressive Phase!');
+    }
+    if (events.telegraphType) {
+      this.audio.playBossTelegraph();
+    }
+    if (events.chargeStarted) {
+      this.audio.playBossCharge();
+    }
+    if (events.darknessDuration > 0) {
+      this.lighting.triggerBossDarkness(events.darknessDuration);
+      this.audio.playBossDarkness();
+      this.hud.showToast('Boss Darkness Veil! Rely on your lantern!');
+    }
+  }
+
   _processPlayerEvents(events) {
     for (const proj of events.projectiles) {
       this.projectiles.push(proj);
@@ -433,13 +473,25 @@ export class Game {
     }
 
     for (const enemy of events.kills) {
-      this.audio.playEnemyKill();
-      this.level.recordKill(enemy);
-      this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
+      if (enemy.isBoss) {
+        this.audio.playBossDefeat();
+        this.level.recordKill(enemy);
+        this._spawnBurst(enemy.x, enemy.y, '#dc2626', 24, 210);
+        this._spawnBurst(enemy.x, enemy.y, '#fbbf24', 18, 175);
+        this.supply.spawnDropAt(enemy.x - 16, enemy.y, 'fuel');
+        this.supply.spawnDropAt(enemy.x + 16, enemy.y, 'ammo');
+        const surgeSec = this.level.getCurrentConfig().finalSurgeSeconds || 16;
+        this.level.triggerPostBossFinalSurge(surgeSec);
+        this.hud.showToast(`ELDER NIGHTFIEND DEFEATED! Hold the Final Surge until sunrise!`);
+      } else {
+        this.audio.playEnemyKill();
+        this.level.recordKill(enemy);
+        this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
 
-      // Limited chance for slain hostile to drop supplies within active drop cap
-      if (this.supply.drops.length < SUPPLY_CONFIG.maxActiveDrops && Math.random() < 0.22) {
-        this.supply.spawnDropAt(enemy.x, enemy.y);
+        // Limited chance for slain hostile to drop supplies within active drop cap
+        if (this.supply.drops.length < SUPPLY_CONFIG.maxActiveDrops && Math.random() < 0.22) {
+          this.supply.spawnDropAt(enemy.x, enemy.y);
+        }
       }
     }
 
@@ -528,6 +580,7 @@ export class Game {
   getSnapshot() {
     return {
       player: this.player,
+      boss: this.enemyController.boss,
       enemies: this.enemyController.enemies,
       defeatingEnemies: this.enemyController.defeatingEnemies,
       projectiles: this.projectiles,

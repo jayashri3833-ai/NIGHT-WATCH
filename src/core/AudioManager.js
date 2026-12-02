@@ -154,6 +154,22 @@ export class AudioManager {
     this._playTone({ type: 'sawtooth', freqStart: 130, freqEnd: 42, duration: 0.22, gain: 0.16 });
   }
 
+  playBossTelegraph() {
+    this._playTone({ type: 'sawtooth', freqStart: 190, freqEnd: 340, duration: 0.28, gain: 0.14 });
+  }
+
+  playBossCharge() {
+    this._playTone({ type: 'sawtooth', freqStart: 280, freqEnd: 75, duration: 0.34, gain: 0.18 });
+  }
+
+  playBossDarkness() {
+    this._playTone({ type: 'triangle', freqStart: 145, freqEnd: 48, duration: 0.5, gain: 0.18 });
+  }
+
+  playBossDefeat() {
+    this._playTone({ type: 'sawtooth', freqStart: 260, freqEnd: 38, duration: 0.72, gain: 0.22 });
+  }
+
   playThunder() {
     if (this.muted || this.volume <= 0.001) return;
     this.unlock();

@@ -143,6 +143,7 @@ export class CollisionSystem {
     const events = {
       hits: [],
       kills: [],
+      bossDefeated: false,
       playerDamaged: false,
       campDamaged: false,
       hazardDamaged: false,
@@ -249,6 +250,9 @@ export class CollisionSystem {
           });
           if (outcome?.killed) {
             events.kills.push(outcome.enemy);
+            if (outcome.bossDefeated) {
+              events.bossDefeated = true;
+            }
           }
           projectiles.splice(pIdx, 1);
           break;
@@ -258,27 +262,43 @@ export class CollisionSystem {
 
     // 4. Enemies vs Player & Camp Barricade
     for (const enemy of enemies) {
+      if (enemy.isBoss) {
+        this.clampToArena(enemy);
+      }
+      const isBossCharging = enemy.isBoss && enemy.bossState === 'CHARGING';
+      const strikeDamage = isBossCharging ? (enemy.chargeDamage || enemy.damage) : enemy.damage;
+
       // Camp barricade check
       const distToCamp = distance(enemy.x, enemy.y, camp.x, camp.y);
       if (distToCamp <= camp.barricadeRadius + enemy.radius) {
         this.resolveCircleSeparation(enemy, camp.x, camp.y, camp.barricadeRadius);
-        if (enemy.attackTimer <= 0) {
-          camp.takeDamage(enemy.damage);
+        if (isBossCharging || enemy.attackTimer <= 0) {
+          camp.takeDamage(strikeDamage);
           enemy.attackTimer = enemy.attackCooldown;
-          enemy.attackAnimTimer = 0.16;
+          enemy.attackAnimTimer = 0.2;
           events.campDamaged = true;
+          if (isBossCharging) {
+            enemy.bossState = 'APPROACH';
+            enemy.chargeTimer = 0;
+            enemy.chargeCooldown = enemy.stage === 4 ? 3.8 : 5.4;
+          }
         }
       }
 
       // Player melee contact check
       if (this.circleIntersects(enemy.x, enemy.y, enemy.radius, player.x, player.y, player.radius)) {
         this.resolveCircleSeparation(enemy, player.x, player.y, player.radius);
-        if (enemy.attackTimer <= 0) {
-          const applied = player.takeDamage(enemy.damage);
+        if (isBossCharging || enemy.attackTimer <= 0) {
+          const applied = player.takeDamage(strikeDamage);
           enemy.attackTimer = enemy.attackCooldown;
-          enemy.attackAnimTimer = 0.16;
+          enemy.attackAnimTimer = 0.2;
           if (applied) {
             events.playerDamaged = true;
+          }
+          if (isBossCharging) {
+            enemy.bossState = 'APPROACH';
+            enemy.chargeTimer = 0;
+            enemy.chargeCooldown = enemy.stage === 4 ? 3.8 : 5.4;
           }
         }
       }

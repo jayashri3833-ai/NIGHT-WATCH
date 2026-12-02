@@ -97,6 +97,7 @@ export class Renderer {
     this._drawFogDisturbances(ctx, snapshot);
     this._drawHazardIndicators(ctx, snapshot.hazards);
     this._drawBranchWarnings(ctx, snapshot.storm);
+    this._drawBossWarnings(ctx, snapshot.boss);
     this._drawStormOverlay(ctx, snapshot.storm);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot);
@@ -550,12 +551,20 @@ export class Renderer {
       ctx.translate(dead.x, dead.y);
 
       // Expanding shadow/ember dissolve shockwave
-      ctx.globalAlpha = t * 0.8;
-      ctx.strokeStyle = dead.color;
-      ctx.lineWidth = 2.5 * t;
+      ctx.globalAlpha = t * 0.85;
+      ctx.strokeStyle = dead.isBoss ? '#fbbf24' : dead.color;
+      ctx.lineWidth = (dead.isBoss ? 5 : 2.5) * t;
       ctx.beginPath();
       ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (dead.isBoss) {
+        ctx.strokeStyle = dead.color;
+        ctx.lineWidth = 3 * t;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius * 1.45, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Shrinking, fading defeated body
       ctx.rotate(dead.facingAngle + progress * 0.85);
@@ -612,9 +621,26 @@ export class Renderer {
       ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#090d14';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = enemy.isBoss ? '#fbbf24' : '#090d14';
+      ctx.lineWidth = enemy.isBoss ? 3 : 2;
       ctx.stroke();
+
+      if (enemy.isBoss) {
+        // Boss horns & inner obsidian core
+        ctx.fillStyle = '#450a0a';
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(4, -enemy.radius * 0.65);
+        ctx.lineTo(enemy.radius * 0.95, -enemy.radius * 1.05);
+        ctx.moveTo(4, enemy.radius * 0.65);
+        ctx.lineTo(enemy.radius * 0.95, enemy.radius * 1.05);
+        ctx.stroke();
+      }
 
       // Forward claw/jaw indicator
       ctx.fillStyle = enemy.attackAnimTimer > 0 ? '#fca5a5' : '#0f172a';
@@ -763,11 +789,12 @@ export class Renderer {
     const { player, camp, lighting, level } = snapshot;
     const lctx = this.lightCtx;
 
-    // Slight brightening as dawn approaches; deepens during Power Outage blackout; flashes during lightning
+    // Slight brightening as dawn approaches; deepens during Power Outage blackout or Boss Darkness Veil; flashes during lightning
     const dawnFactor = level.getDawnProgress();
     const isBlackout = lighting.isBlackout();
+    const isBossDark = lighting.isBossDarknessActive();
     const lightningFlash = snapshot.storm?.active ? snapshot.storm.lightningFlash : 0;
-    const baseDarkness = isBlackout
+    const baseDarkness = isBlackout || isBossDark
       ? 0.94
       : clamp(0.89 - dawnFactor * 0.14 + (1 - lighting.getCampFlickerFactor()) * 0.06, 0.68, 0.93);
     const darknessAlpha = clamp(baseDarkness * (1 - lightningFlash * 0.72), 0.18, 0.94);
@@ -1150,6 +1177,64 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillText('!', b.x, b.y);
     }
+    ctx.restore();
+  }
+
+  _drawBossWarnings(ctx, boss) {
+    if (!boss) return;
+    if (boss.bossState !== 'CHARGE_WARN' && boss.bossState !== 'DARKNESS_WARN') return;
+
+    const progress = 1 - clamp(boss.telegraphTimer / boss.telegraphDuration, 0, 1);
+    ctx.save();
+
+    if (boss.bossState === 'CHARGE_WARN') {
+      // Predictable dashed charge-path corridor + directional chevrons
+      const length = 340;
+      const ex = boss.x + Math.cos(boss.chargeAngle) * length;
+      const ey = boss.y + Math.sin(boss.chargeAngle) * length;
+
+      ctx.strokeStyle = `rgba(239, 68, 68, ${(0.22 + 0.25 * progress).toFixed(2)})`;
+      ctx.lineWidth = boss.radius * 1.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Contracting danger ring around boss
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 26 * (1 - progress), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (boss.bossState === 'DARKNESS_WARN') {
+      // Contracting violet-black warning ring for Darkness Veil
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 44 * (1 - progress), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(88, 28, 135, ${(0.18 + 0.25 * progress).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(boss.bossState === 'CHARGE_WARN' ? 'CHARGE!' : 'DARKNESS!', boss.x, boss.y - boss.radius - 18);
     ctx.restore();
   }
 

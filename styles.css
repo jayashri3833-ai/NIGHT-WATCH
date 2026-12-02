@@ -358,6 +358,52 @@ body {
   50% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.35); }
 }
 
+.hud-boss {
+  align-self: center;
+  width: min(460px, 78%);
+  background: rgba(15, 10, 14, 0.9);
+  border: 1px solid rgba(239, 68, 68, 0.6);
+  border-radius: 8px;
+  padding: 6px 12px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.boss-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.boss-name {
+  font-weight: 700;
+  color: #fca5a5;
+}
+
+.boss-stage {
+  font-weight: 700;
+  color: #fbbf24;
+  font-size: 10px;
+}
+
+.boss-hp-num {
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.boss-track {
+  height: 9px;
+}
+
+.bar-fill.boss {
+  background: linear-gradient(90deg, #991b1b, #ef4444, #f97316);
+}
+
 /* Modals */
 .modal-overlay {
   position: absolute;

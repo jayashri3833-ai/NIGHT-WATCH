@@ -62,6 +62,11 @@ export class HUDManager {
       hudBlackout: document.getElementById('hud-blackout'),
       valBlackoutText: document.getElementById('val-blackout-text'),
       barBlackout: document.getElementById('bar-blackout'),
+      hudBoss: document.getElementById('hud-boss'),
+      valBossName: document.getElementById('val-boss-name'),
+      valBossStage: document.getElementById('val-boss-stage'),
+      valBossHp: document.getElementById('val-boss-hp'),
+      barBossHp: document.getElementById('bar-boss-hp'),
       menuHighScore: document.getElementById('menu-highscore'),
       menuSelectedNight: document.getElementById('menu-selected-night'),
       levelSelectList: document.getElementById('level-select-list'),
@@ -193,6 +198,7 @@ export class HUDManager {
       const meta = document.createElement('span');
       meta.className = 'level-meta';
       const threats = [
+        cfg.hasBoss ? 'Elder Nightfiend Boss' : null,
         cfg.weights.stalker ? 'Stalkers' : null,
         cfg.weights.crawler ? 'Crawlers' : null,
         cfg.weights.brute ? 'Brutes' : null,
@@ -423,5 +429,31 @@ export class HUDManager {
     if (this.el.valScrap) this.el.valScrap.textContent = String(supply.inventory.scrap || 0);
     if (this.el.valMedkit) this.el.valMedkit.textContent = String(supply.inventory.medkit || 0);
     if (this.el.valCollected) this.el.valCollected.textContent = String(supply.totalCollected || 0);
+
+    // Boss health bar
+    const boss = snapshot.boss;
+    if (this.el.hudBoss) {
+      if (!boss) {
+        this.el.hudBoss.classList.add('hidden');
+      } else {
+        this.el.hudBoss.classList.remove('hidden');
+        const stageLabels = {
+          1: 'STAGE 1 • APPROACHING',
+          2: 'STAGE 2 • FAST CHARGE',
+          3: 'STAGE 3 • DARKNESS VEIL',
+          4: 'STAGE 4 • FINAL FRENZY',
+        };
+        if (this.el.valBossName) this.el.valBossName.textContent = boss.name.toUpperCase();
+        if (this.el.valBossStage) {
+          this.el.valBossStage.textContent = stageLabels[boss.stage] || 'BOSS';
+        }
+        if (this.el.valBossHp) {
+          this.el.valBossHp.textContent = `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`;
+        }
+        if (this.el.barBossHp) {
+          this.el.barBossHp.style.width = `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`;
+        }
+      }
+    }
   }
 }

@@ -178,6 +178,26 @@ export const STORM_CONFIG = Object.freeze({
   campFireDrainMult: 1.22,
 });
 
+export const BOSS_CONFIG = Object.freeze({
+  name: 'Elder Nightfiend',
+  radius: 34,
+  maxHp: 560,
+  speed: 58,
+  chargeSpeed: 295,
+  lightSlowFactor: 0.68,
+  damage: 24,
+  chargeDamage: 28,
+  attackCooldown: 1.25,
+  chargeInterval: 5.4,
+  chargeTelegraphDuration: 1.15,
+  chargeDuration: 0.72,
+  darknessInterval: 6.8,
+  darknessTelegraphDuration: 1.25,
+  darknessDuration: 3.8,
+  scoreValue: 500,
+  color: '#b91c1c',
+});
+
 export const LEVELS = Object.freeze([
   {
     night: 1,
@@ -295,5 +315,26 @@ export const LEVELS = Object.freeze([
       { wave: 3, startAt: 60, spawnInterval: 1.75, maxConcurrent: 8, burst: 3, weights: { stalker: 30, crawler: 40, brute: 30 } },
     ],
     weights: { stalker: 35, crawler: 40, brute: 25 },
+  },
+  {
+    night: 6,
+    title: 'The Final Watch',
+    genre: 'Survival',
+    difficulty: 'Boss • Final',
+    description: 'A powerful forest creature approaches the camp for the final attack. Defeat the boss, survive the final surge, and hold until sunrise.',
+    objective: 'Defeat the Elder Nightfiend, protect the camp, and survive until sunrise.',
+    twoStep: false,
+    hasMovingHazards: false,
+    stormNight: false,
+    hasBoss: true,
+    finalSurgeSeconds: 16,
+    duration: 105,
+    spawnInterval: 3.5,
+    maxConcurrent: 4,
+    initialLanternOn: true,
+    initialLanternFuel: 92,
+    initialCampFire: 90,
+    initialSupplies: { ammo: 24, fuel: 3, scrap: 3, medkit: 2 },
+    weights: { stalker: 50, crawler: 50, brute: 0 },
   },
 ]);

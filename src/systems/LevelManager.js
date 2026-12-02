@@ -86,6 +86,28 @@ export class LevelManager {
     this.campExplainTimer = 0;
     this.currentWaveIndex = 0;
     this.pendingWaveBurst = cfg.waves?.[0]?.burst || cfg.initialSpawnBurst || 0;
+    this.finalSurgeActive = false;
+  }
+
+  triggerPostBossFinalSurge(surgeSeconds = 16) {
+    const cfg = this.getCurrentConfig();
+    this.finalSurgeActive = true;
+    const remaining = cfg.duration - this.nightElapsed;
+    if (remaining > surgeSeconds) {
+      this.nightElapsed = cfg.duration - surgeSeconds;
+    } else if (remaining < 10) {
+      this.nightElapsed = Math.max(0, cfg.duration - 12);
+    }
+    this.spawnTimer = 0.4;
+  }
+
+  consumeCustomSpawnReady(dt, interval) {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = interval;
+      return true;
+    }
+    return false;
   }
 
   getActiveWaveConfig() {
@@ -229,6 +251,19 @@ export class LevelManager {
     if (cfg.stormNight && cfg.waves) {
       return {
         stepTag: `STORM WAVE ${this.currentWaveIndex + 1}/${cfg.waves.length}`,
+        text: cfg.objective || cfg.description,
+      };
+    }
+
+    if (cfg.hasBoss) {
+      if (this.finalSurgeActive) {
+        return {
+          stepTag: 'FINAL SURVIVAL',
+          text: 'Boss defeated! Hold the camp against the final dawn surge!',
+        };
+      }
+      return {
+        stepTag: 'FINAL WATCH • BOSS',
         text: cfg.objective || cfg.description,
       };
     }
