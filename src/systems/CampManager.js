@@ -35,7 +35,7 @@ export class CampManager {
     this.flickerPhase = 0;
   }
 
-  update(dt, burnFire = true) {
+  update(dt, burnFire = true, burnRateMult = 1) {
     this.flickerPhase += dt * 7.5;
     if (this.damageFlashTimer > 0) {
       this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
@@ -45,7 +45,7 @@ export class CampManager {
     }
 
     if (burnFire) {
-      this.fireLevel = Math.max(0, this.fireLevel - CAMP_CONFIG.fireBurnPerSec * dt);
+      this.fireLevel = Math.max(0, this.fireLevel - CAMP_CONFIG.fireBurnPerSec * burnRateMult * dt);
     }
   }
 

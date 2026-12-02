@@ -1,5 +1,5 @@
 import { HAZARD_CONFIG, PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
-import { angleBetween, clamp, lerp } from '../utils/math.js';
+import { angleBetween, clamp, distance, lerp } from '../utils/math.js';
 
 /**
  * Controls player movement, stamina/sprint, aiming, shooting, medkits,
@@ -37,7 +37,7 @@ export class PlayerController {
    * (fired projectile, pickups, toast messages, sound cues) for the coordinator to route.
    */
   update(dt, input, systems) {
-    const { lighting, supply, camp } = systems;
+    const { lighting, supply, camp, wind = { x: 0, y: 0 } } = systems;
     const events = {
       projectiles: [],
       pickups: [],
@@ -73,8 +73,10 @@ export class PlayerController {
       PLAYER_CONFIG.walkSpeed *
       (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1) *
       hazardSlow;
-    const targetVx = move.x * maxSpeed;
-    const targetVy = move.y * maxSpeed;
+    const insideCampShelter = distance(this.x, this.y, camp.x, camp.y) <= camp.barricadeRadius;
+    const windScale = insideCampShelter ? 0.35 : 1;
+    const targetVx = move.x * maxSpeed + wind.x * windScale;
+    const targetVy = move.y * maxSpeed + wind.y * windScale;
 
     // Frame-rate-independent exponential smoothing for smooth acceleration & deceleration
     const rate = hasInput ? PLAYER_CONFIG.accelRate : PLAYER_CONFIG.decelRate;
@@ -85,7 +87,7 @@ export class PlayerController {
     this.vx = lerp(this.vx, targetVx, blend);
     this.vy = lerp(this.vy, targetVy, blend);
 
-    if (!hasInput && Math.hypot(this.vx, this.vy) < 2) {
+    if (!hasInput && Math.hypot(wind.x, wind.y) < 1 && Math.hypot(this.vx, this.vy) < 2) {
       this.vx = 0;
       this.vy = 0;
     }
@@ -96,7 +98,7 @@ export class PlayerController {
     // Update idle / walking animation phases
     const currentSpeed = Math.hypot(this.vx, this.vy);
     this.moveSpeedRatio = clamp(currentSpeed / PLAYER_CONFIG.walkSpeed, 0, PLAYER_CONFIG.sprintMultiplier);
-    this.isMoving = currentSpeed > 8;
+    this.isMoving = hasInput && currentSpeed > 8;
 
     if (this.isMoving) {
       this.walkPhase += dt * (4.5 + this.moveSpeedRatio * 6.5);

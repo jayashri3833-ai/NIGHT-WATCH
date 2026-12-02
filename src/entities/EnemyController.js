@@ -153,6 +153,7 @@ export class EnemyController {
     const isEasyFirstNight = nightNumber === 1;
     const isBlackout = lighting.isBlackout();
     const isHauntedFog = Boolean(levelCfg.hauntedFog);
+    const isStormNight = Boolean(levelCfg.stormNight);
 
     for (const enemy of this.enemies) {
       enemy.illumination = lighting.getIlluminationAt(enemy.x, enemy.y, player, camp);
@@ -184,13 +185,21 @@ export class EnemyController {
       enemy.facingAngle = angle;
 
       // Light affects movement & behavior based on enemy type and beam intensity
-      let dirX = Math.cos(angle);
-      let dirY = Math.sin(angle);
-      let speedMult = 1;
+      const distToTarget = distance(enemy.x, enemy.y, target.x, target.y);
+      const weaveOffset =
+        isStormNight && distToTarget > 115
+          ? Math.sin(enemy.fogRipplePhase * 1.45) * 0.42
+          : 0;
+      let dirX = Math.cos(angle + weaveOffset);
+      let dirY = Math.sin(angle + weaveOffset);
+      let speedMult = isStormNight ? 1.12 : 1;
 
-      const strongLantern = isEasyFirstNight || lighting.isFocused || lighting.radiusLevelIndex >= 2;
+      const strongLantern = isEasyFirstNight || lighting.isFocused || (!isStormNight && lighting.radiusLevelIndex >= 2);
       if (enemy.inLanternBeam || enemy.illumination >= 0.45) {
-        speedMult = enemy.lightSlowFactor;
+        // Storm rain weakens lantern slowdown effectiveness
+        speedMult = isStormNight
+          ? lerp(enemy.lightSlowFactor, 1, 0.52)
+          : enemy.lightSlowFactor;
 
         if (enemy.type === 'stalker' && strongLantern && enemy.inLanternBeam) {
           // Lantern beam repels Forest Stalkers away from the guard & camp
@@ -214,7 +223,7 @@ export class EnemyController {
         speedMult = isBlackout ? 1.28 : 1.18;
       } else if (enemy.type === 'stalker' && enemy.illumination < 0.2) {
         // Forest Stalkers surge faster in deep darkness
-        speedMult = 1.15;
+        speedMult = isStormNight ? 1.22 : 1.15;
       }
 
       enemy.vx = dirX * enemy.speed * speedMult;

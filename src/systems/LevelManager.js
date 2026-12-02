@@ -226,6 +226,13 @@ export class LevelManager {
       };
     }
 
+    if (cfg.stormNight && cfg.waves) {
+      return {
+        stepTag: `STORM WAVE ${this.currentWaveIndex + 1}/${cfg.waves.length}`,
+        text: cfg.objective || cfg.description,
+      };
+    }
+
     return {
       stepTag: `NIGHT ${cfg.night}`,
       text: cfg.objective || cfg.description || 'Protect the camp until sunrise',

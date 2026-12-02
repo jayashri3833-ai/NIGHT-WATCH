@@ -163,6 +163,21 @@ export const HAZARD_CONFIG = Object.freeze({
   playerSlowMultiplier: 0.78,
 });
 
+export const STORM_CONFIG = Object.freeze({
+  windMaxSpeed: 28,
+  rainCount: 85,
+  lightningMinInterval: 9.0,
+  lightningMaxInterval: 15.0,
+  thunderDelayMin: 0.25,
+  thunderDelayMax: 0.45,
+  branchMinInterval: 3.4,
+  branchMaxInterval: 5.0,
+  branchWarningDuration: 1.45,
+  branchRadius: 30,
+  branchDamage: 18,
+  campFireDrainMult: 1.22,
+});
+
 export const LEVELS = Object.freeze([
   {
     night: 1,
@@ -257,15 +272,28 @@ export const LEVELS = Object.freeze([
   },
   {
     night: 5,
-    title: 'Final Hour – G0153',
+    title: 'The Storm Night',
     genre: 'Survival',
     difficulty: 'Hard',
-    description: 'Survive the darkest hour at Outpost G0153 until sunrise.',
-    hasMovingHazards: true,
-    hazardCount: 3,
+    description: 'A powerful storm hits the forest. Endure rain, wind, lightning, and falling branches while defending the camp until sunrise.',
+    objective: 'Dodge falling branches, manage supplies in the storm, and protect the camp until sunrise.',
+    twoStep: false,
+    hasMovingHazards: false,
+    stormNight: true,
+    visibilityMult: 0.74,
+    lanternDrainMult: 1.2,
     duration: 90,
-    spawnInterval: 1.75,
-    maxConcurrent: 20,
-    weights: { stalker: 30, crawler: 40, brute: 30 },
+    spawnInterval: 2.0,
+    maxConcurrent: 8,
+    initialLanternOn: true,
+    initialLanternFuel: 88,
+    initialCampFire: 84,
+    initialSupplies: { ammo: 20, fuel: 3, scrap: 3, medkit: 2 },
+    waves: [
+      { wave: 1, startAt: 0, spawnInterval: 2.6, maxConcurrent: 5, burst: 2, weights: { stalker: 45, crawler: 40, brute: 15 } },
+      { wave: 2, startAt: 30, spawnInterval: 2.1, maxConcurrent: 7, burst: 3, weights: { stalker: 35, crawler: 45, brute: 20 } },
+      { wave: 3, startAt: 60, spawnInterval: 1.75, maxConcurrent: 8, burst: 3, weights: { stalker: 30, crawler: 40, brute: 30 } },
+    ],
+    weights: { stalker: 35, crawler: 40, brute: 25 },
   },
 ]);

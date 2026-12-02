@@ -1,4 +1,4 @@
-import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
+import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG, STORM_CONFIG, SUPPLY_CONFIG } from '../config.js';
 import { AudioManager } from './AudioManager.js';
 import { GameStateManager } from './GameStateManager.js';
 import { InputManager } from './InputManager.js';
@@ -9,6 +9,7 @@ import { LightingSystem } from '../systems/LightingSystem.js';
 import { SupplyManager } from '../systems/SupplyManager.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { HazardSystem } from '../systems/HazardSystem.js';
+import { StormSystem } from '../systems/StormSystem.js';
 import { LevelManager } from '../systems/LevelManager.js';
 import { HUDManager } from '../ui/HUDManager.js';
 import { Renderer } from '../render/Renderer.js';
@@ -37,6 +38,7 @@ export class Game {
     this.enemyController = new EnemyController();
     this.collision = new CollisionSystem();
     this.hazards = new HazardSystem();
+    this.storm = new StormSystem();
     this.level = new LevelManager();
 
     // Transient frame effects (pure state data rendered by Renderer)
@@ -158,6 +160,7 @@ export class Game {
     this.enemyController.reset();
     this.supply.spawnNightCaches(this.camp, this.level.obstacles, cfg);
     this.hazards.spawnForLevel(cfg);
+    this.storm.reset(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -189,6 +192,7 @@ export class Game {
     this.enemyController.reset();
     this.supply.spawnNightCaches(this.camp, this.level.obstacles, cfg);
     this.hazards.spawnForLevel(cfg);
+    this.storm.reset(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -213,6 +217,7 @@ export class Game {
     this.player.reset();
     this.enemyController.reset();
     this.hazards.reset();
+    this.storm.reset();
     this.level.reset();
     this.projectiles = [];
     this.particles = [];
@@ -224,12 +229,13 @@ export class Game {
     // 1. Update core world timers & systems
     this.fogPhase += dt;
     const isDefence = this.level.phase === 'DEFENCE';
+    const cfg = this.level.getCurrentConfig();
     const levelEvents = this.level.update(dt);
     if (levelEvents?.waveStarted) {
       this.audio.playOutageWarning();
-      this.hud.showToast(`Wave ${levelEvents.waveStarted.wave} emerging from the fog!`);
+      this.hud.showToast(`Wave ${levelEvents.waveStarted.wave} approaching!`);
     }
-    this.camp.update(dt, isDefence);
+    this.camp.update(dt, isDefence, cfg.stormNight ? STORM_CONFIG.campFireDrainMult : 1);
     const outageEvents = this.lighting.update(
       dt,
       this.supply,
@@ -240,6 +246,8 @@ export class Game {
     if (isDefence) {
       this.supply.update(dt, this.camp, this.level.obstacles);
       this.hazards.update(dt, this.camp);
+      const stormEvents = this.storm.update(dt, this.player, this.camp);
+      this._processStormEvents(stormEvents);
     }
 
     // 2. Player controller
@@ -247,6 +255,7 @@ export class Game {
       lighting: this.lighting,
       supply: this.supply,
       camp: this.camp,
+      wind: this.storm.getWindVector(),
     });
     this._processPlayerEvents(playerEvents);
 
@@ -342,6 +351,33 @@ export class Game {
       this.audio.playPowerRestore();
       this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fde047', 12, 120);
       this.hud.showToast('Power restored — check your lantern!');
+    }
+  }
+
+  _processStormEvents(events) {
+    if (events.thunderStruck) {
+      this.audio.playThunder();
+    }
+    for (const branch of events.branchImpacts) {
+      this.audio.playBranchImpact();
+      this._spawnBurst(branch.x, branch.y, '#9a6e4a', 12, 145);
+      if (
+        this.collision.circleIntersects(
+          this.player.x,
+          this.player.y,
+          this.player.radius,
+          branch.x,
+          branch.y,
+          branch.radius
+        )
+      ) {
+        const applied = this.player.takeDamage(STORM_CONFIG.branchDamage);
+        if (applied) {
+          this.audio.playPlayerHurt();
+          this._spawnBurst(this.player.x, this.player.y, '#ef4444', 9, 130);
+          this.hud.showToast('Struck by a falling branch!');
+        }
+      }
     }
   }
 
@@ -499,6 +535,7 @@ export class Game {
       floatingTexts: this.floatingTexts,
       fogPhase: this.fogPhase,
       hazards: this.hazards.hazards,
+      storm: this.storm,
       camp: this.camp,
       lighting: this.lighting,
       supply: this.supply,

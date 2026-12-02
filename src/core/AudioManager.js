@@ -150,6 +150,44 @@ export class AudioManager {
     this._playTone({ type: 'triangle', freqStart: 260, freqEnd: 560, duration: 0.26, gain: 0.13 });
   }
 
+  playBranchImpact() {
+    this._playTone({ type: 'sawtooth', freqStart: 130, freqEnd: 42, duration: 0.22, gain: 0.16 });
+  }
+
+  playThunder() {
+    if (this.muted || this.volume <= 0.001) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const duration = 1.15;
+    const sampleRate = this.ctx.sampleRate;
+    const bufferSize = Math.floor(sampleRate * duration);
+    const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp((-i / sampleRate) * 2.2);
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(240, this.ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(65, this.ctx.currentTime + duration);
+
+    const env = this.ctx.createGain();
+    const peak = Math.max(0.001, 0.28 * this.volume);
+    env.gain.setValueAtTime(peak, this.ctx.currentTime);
+    env.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+    noise.connect(filter);
+    filter.connect(env);
+    env.connect(this.ctx.destination);
+    noise.start();
+    noise.stop(this.ctx.currentTime + duration);
+  }
+
   playGameOver() {
     this._playTone({ type: 'sawtooth', freqStart: 200, freqEnd: 45, duration: 0.48, gain: 0.18 });
   }

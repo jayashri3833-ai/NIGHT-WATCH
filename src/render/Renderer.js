@@ -75,10 +75,16 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
 
+    const shake = snapshot.storm?.getShakeOffset?.() || { x: 0, y: 0 };
+    if (shake.x !== 0 || shake.y !== 0) {
+      ctx.translate(shake.x, shake.y);
+    }
+
     this._drawTerrain(ctx, snapshot);
     this._drawHazards(ctx, snapshot.hazards);
     this._drawCamp(ctx, snapshot.camp);
     this._drawObstacles(ctx, snapshot.level.obstacles);
+    this._drawFallenBranches(ctx, snapshot.storm);
     this._drawSupplyDrops(ctx, snapshot.supply.drops, snapshot.player.nearbyDropId);
     this._drawDefeatingEnemies(ctx, snapshot.defeatingEnemies);
     this._drawEnemies(ctx, snapshot.enemies);
@@ -90,6 +96,8 @@ export class Renderer {
     this._drawDynamicFogLayer(ctx, snapshot);
     this._drawFogDisturbances(ctx, snapshot);
     this._drawHazardIndicators(ctx, snapshot.hazards);
+    this._drawBranchWarnings(ctx, snapshot.storm);
+    this._drawStormOverlay(ctx, snapshot.storm);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot);
     this._drawSupplyPromptsAndFloatingTexts(ctx, snapshot);
@@ -755,12 +763,14 @@ export class Renderer {
     const { player, camp, lighting, level } = snapshot;
     const lctx = this.lightCtx;
 
-    // Slight brightening as dawn approaches; deepens during Power Outage blackout
+    // Slight brightening as dawn approaches; deepens during Power Outage blackout; flashes during lightning
     const dawnFactor = level.getDawnProgress();
     const isBlackout = lighting.isBlackout();
-    const darknessAlpha = isBlackout
+    const lightningFlash = snapshot.storm?.active ? snapshot.storm.lightningFlash : 0;
+    const baseDarkness = isBlackout
       ? 0.94
       : clamp(0.89 - dawnFactor * 0.14 + (1 - lighting.getCampFlickerFactor()) * 0.06, 0.68, 0.93);
+    const darknessAlpha = clamp(baseDarkness * (1 - lightningFlash * 0.72), 0.18, 0.94);
 
     lctx.save();
     lctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -1068,6 +1078,103 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  _drawFallenBranches(ctx, storm) {
+    if (!storm?.active || !storm.branches.length) return;
+    ctx.save();
+    for (const b of storm.branches) {
+      if (!b.impacted) continue;
+      const alpha = clamp(b.debrisTimer / 0.75, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      // Broken timber branch debris
+      ctx.strokeStyle = '#5c4028';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(22, 0);
+      ctx.moveTo(2, 0);
+      ctx.lineTo(14, -10);
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(-15, 9);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#9a714d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, -1);
+      ctx.lineTo(18, -1);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawBranchWarnings(ctx, storm) {
+    if (!storm?.active || !storm.branches.length) return;
+    ctx.save();
+    for (const b of storm.branches) {
+      if (b.impacted) continue;
+      const progress = 1 - clamp(b.warningTimer / b.warningDuration, 0, 1);
+
+      // Outer danger circle
+      ctx.strokeStyle = `rgba(248, 113, 113, ${(0.55 + 0.35 * progress).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Shrinking impact timing ring
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, Math.max(4, b.radius * (1 - progress)), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Growing branch shadow & warning glyph
+      ctx.fillStyle = `rgba(15, 23, 42, ${(0.35 + 0.4 * progress).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4 + 10 * progress, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', b.x, b.y);
+    }
+    ctx.restore();
+  }
+
+  _drawStormOverlay(ctx, storm) {
+    if (!storm?.active) return;
+    ctx.save();
+
+    // Subtle lightning illumination wash (never blocks HUD/entities)
+    if (storm.lightningFlash > 0.01) {
+      ctx.fillStyle = `rgba(224, 242, 254, ${(storm.lightningFlash * 0.24).toFixed(3)})`;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    // Animated wind-angled rain streaks kept semi-transparent for readability
+    const tiltX = 0.22 + (storm.windX / 28) * 0.28;
+    ctx.strokeStyle = 'rgba(148, 197, 240, 0.22)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (const drop of storm.raindrops) {
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x + tiltX * drop.len, drop.y + drop.len);
+    }
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _drawReticle(ctx, mouse, lighting) {
