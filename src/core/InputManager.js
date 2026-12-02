@@ -76,6 +76,10 @@ export class InputManager {
   }
 
   _handleBlur() {
+    this.clearInputs();
+  }
+
+  clearInputs() {
     this.keysDown.clear();
     this.keysJustPressed.clear();
     this.mouseButtonsDown.clear();

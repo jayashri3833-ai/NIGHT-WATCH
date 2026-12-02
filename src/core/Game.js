@@ -58,6 +58,7 @@ export class Game {
     });
 
     this.state.onChange((nextState) => {
+      this.input.clearInputs();
       this.hud.syncStateScreen(nextState, this.getSnapshot());
     });
 
@@ -146,6 +147,7 @@ export class Game {
     this.floatingTexts = [];
 
     const cfg = this.level.getCurrentConfig();
+    this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
     this.hud.showToast(`Night ${cfg.night}: ${cfg.title}`);
   }
@@ -165,6 +167,7 @@ export class Game {
     this.player.isMoving = false;
     this.player.moveSpeedRatio = 0;
 
+    this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
     this.hud.showToast(`Night ${this.level.getNightNumber()}: ${this.level.getCurrentConfig().title}`);
   }
@@ -229,7 +232,10 @@ export class Game {
     if (this.level.isNightComplete()) {
       this.audio.playNightClear();
       this.level.markNightCleared();
-      this.level.addScore(100 * this.level.getNightNumber());
+      const nightBonus = 100 * this.level.getNightNumber();
+      const campBonus = Math.round(this.camp.integrity * 0.5);
+      this.level.addScore(nightBonus + campBonus);
+      this.hud.update(this.getSnapshot());
       if (this.level.isFinalNight()) {
         this.state.transitionTo(GAME_STATES.VICTORY);
       } else {
@@ -251,11 +257,13 @@ export class Game {
       else if (sound === 'pickup') this.audio.playPickup();
       else if (sound === 'campAction') {
         this.audio.playCampAction();
+        this.level.addScore(15);
         this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fbbf24', 10, 110);
       }
     }
 
     for (const drop of events.pickups || []) {
+      this.level.addScore(10);
       this._spawnBurst(drop.x, drop.y, drop.color, 12, 130);
       this.hud.flashSupply(drop.type);
 

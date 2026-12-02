@@ -257,7 +257,7 @@ export class HUDManager {
   }
 
   syncStateScreen(state, snapshot) {
-    const { level, camp, player } = snapshot;
+    const { level, camp, player, supply } = snapshot;
 
     this.el.hud?.classList.toggle(
       'hidden',
@@ -287,7 +287,8 @@ export class HUDManager {
       }
       if (this.el.nightClearSummary) {
         this.el.nightClearSummary.textContent =
-          `${cfg.title} cleared • Eliminated ${level.nightKills} hostiles • Score: ${level.score}`;
+          `${cfg.title} cleared • Camp Wall: ${Math.round(camp.integrity)}% • ` +
+          `Eliminated: ${level.nightKills} • Supplies: ${supply.totalCollected} • Score: ${level.score}`;
       }
     }
 
@@ -301,7 +302,8 @@ export class HUDManager {
       }
       if (this.el.gameOverSummary) {
         this.el.gameOverSummary.textContent =
-          `Final Score: ${level.score} • Total Kills: ${level.totalKills} • Best: ${level.highScore}`;
+          `Final Score: ${level.score} • Best: ${level.highScore} • ` +
+          `Total Kills: ${level.totalKills} • Supplies: ${supply.totalCollected}`;
       }
     } else if (state === GAME_STATES.GAME_OVER) {
       const reason = camp.isDestroyed()
@@ -318,7 +320,8 @@ export class HUDManager {
       }
       if (this.el.gameOverSummary) {
         this.el.gameOverSummary.textContent =
-          `${reason} Reached Night ${level.getNightNumber()} • Score: ${level.score} • Best: ${level.highScore}`;
+          `${reason} Reached Night ${level.getNightNumber()} • Score: ${level.score} • ` +
+          `Supplies: ${supply.totalCollected} • Best: ${level.highScore}`;
       }
     }
   }
