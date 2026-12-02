@@ -1,0 +1,122 @@
+import { CANVAS_HEIGHT, CANVAS_WIDTH, LEVELS, STORAGE_KEYS } from '../config.js';
+import { clamp } from '../utils/math.js';
+
+/**
+ * Manages night progression (Night 1..5), spawn pacing, dawn timer,
+ * score tracking, and static arena cover obstacles.
+ */
+export class LevelManager {
+  constructor() {
+    this.obstacles = this._buildArenaObstacles();
+    this.highScore = this._loadHighScore();
+    this.reset();
+  }
+
+  _loadHighScore() {
+    try {
+      return Number(localStorage.getItem(STORAGE_KEYS.HIGH_SCORE) || 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  _saveHighScore() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.HIGH_SCORE, String(this.highScore));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  _buildArenaObstacles() {
+    // Symmetric clearing cover boulders/watch posts around the central camp
+    const cx = CANVAS_WIDTH / 2;
+    const cy = CANVAS_HEIGHT / 2;
+    return [
+      { x: cx - 260, y: cy - 155, radius: 26, kind: 'rock' },
+      { x: cx + 260, y: cy - 155, radius: 24, kind: 'rock' },
+      { x: cx - 280, y: cy + 165, radius: 25, kind: 'crate' },
+      { x: cx + 280, y: cy + 165, radius: 28, kind: 'rock' },
+      { x: cx - 430, y: cy, radius: 28, kind: 'pine' },
+      { x: cx + 430, y: cy, radius: 28, kind: 'pine' },
+    ];
+  }
+
+  reset() {
+    this.nightIndex = 0;
+    this.nightElapsed = 0;
+    this.spawnTimer = 1.2;
+    this.score = 0;
+    this.totalKills = 0;
+    this.nightKills = 0;
+  }
+
+  startCurrentNight() {
+    this.nightElapsed = 0;
+    this.nightKills = 0;
+    this.spawnTimer = 1.0;
+  }
+
+  getCurrentConfig() {
+    return LEVELS[clamp(this.nightIndex, 0, LEVELS.length - 1)];
+  }
+
+  getNightNumber() {
+    return this.getCurrentConfig().night;
+  }
+
+  isFinalNight() {
+    return this.nightIndex >= LEVELS.length - 1;
+  }
+
+  advanceNight() {
+    if (this.nightIndex < LEVELS.length - 1) {
+      this.nightIndex += 1;
+      this.startCurrentNight();
+      return true;
+    }
+    return false;
+  }
+
+  update(dt) {
+    const cfg = this.getCurrentConfig();
+    this.nightElapsed = Math.min(cfg.duration, this.nightElapsed + dt);
+  }
+
+  consumeSpawnReady(dt) {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = this.getCurrentConfig().spawnInterval;
+      return true;
+    }
+    return false;
+  }
+
+  isNightComplete() {
+    return this.nightElapsed >= this.getCurrentConfig().duration;
+  }
+
+  getRemainingSeconds() {
+    const cfg = this.getCurrentConfig();
+    return Math.max(0, Math.ceil(cfg.duration - this.nightElapsed));
+  }
+
+  getDawnProgress() {
+    const cfg = this.getCurrentConfig();
+    return clamp(this.nightElapsed / cfg.duration, 0, 1);
+  }
+
+  recordKill(enemy) {
+    this.totalKills += 1;
+    this.nightKills += 1;
+    this.addScore(enemy.scoreValue);
+  }
+
+  addScore(points) {
+    this.score += points;
+    if (this.score > this.highScore) {
+      this.highScore = this.score;
+      this._saveHighScore();
+    }
+  }
+}

@@ -1,0 +1,173 @@
+/**
+ * Central configuration and tuning constants for NIGHT WATCH – G0153.
+ */
+export const CANVAS_WIDTH = 1280;
+export const CANVAS_HEIGHT = 720;
+
+export const GAME_STATES = Object.freeze({
+  MENU: 'MENU',
+  PLAYING: 'PLAYING',
+  PAUSED: 'PAUSED',
+  NIGHT_COMPLETE: 'NIGHT_COMPLETE',
+  VICTORY: 'VICTORY',
+  GAME_OVER: 'GAME_OVER',
+});
+
+export const STORAGE_KEYS = Object.freeze({
+  HIGH_SCORE: 'nightwatch_g0153_highscore',
+  MUTED: 'nightwatch_g0153_muted',
+});
+
+export const PLAYER_CONFIG = Object.freeze({
+  startX: CANVAS_WIDTH / 2 + 78,
+  startY: CANVAS_HEIGHT / 2 + 30,
+  radius: 15,
+  maxHp: 100,
+  maxStamina: 100,
+  walkSpeed: 215,
+  sprintMultiplier: 1.48,
+  staminaDrainPerSec: 32,
+  staminaRegenPerSec: 22,
+  shootCooldown: 0.24,
+  projectileSpeed: 680,
+  projectileDamage: 28,
+  projectileRadius: 4,
+  projectileRange: 640,
+  invulnDuration: 0.55,
+  medkitHeal: 45,
+});
+
+export const CAMP_CONFIG = Object.freeze({
+  x: CANVAS_WIDTH / 2,
+  y: CANVAS_HEIGHT / 2,
+  coreRadius: 22,
+  barricadeRadius: 68,
+  interactRadius: 108,
+  maxIntegrity: 100,
+  maxFireLevel: 100,
+  fireBurnPerSec: 1.85,
+  minLightRadius: 85,
+  maxLightRadius: 230,
+  stokeFuelCost: 1,
+  stokeFireGain: 34,
+  repairScrapCost: 1,
+  repairIntegrityGain: 28,
+  interactCooldown: 0.35,
+});
+
+export const LANTERN_CONFIG = Object.freeze({
+  maxFuel: 100,
+  burnNormalPerSec: 2.2,
+  burnFocusPerSec: 5.5,
+  passiveRechargePerSec: 1.0,
+  normalRange: 300,
+  normalHalfAngle: 0.42, // radians (~24 deg each side)
+  focusRange: 430,
+  focusHalfAngle: 0.23,
+  personalAuraRadius: 56,
+  lowFuelThreshold: 22,
+  refuelGainPerUnit: 38,
+});
+
+export const SUPPLY_CONFIG = Object.freeze({
+  initialAmmo: 24,
+  initialFuel: 3,
+  initialScrap: 4,
+  initialMedkits: 1,
+  pickupRadius: 24,
+  dropRadius: 12,
+  spawnInterval: 9.5,
+  maxActiveDrops: 7,
+  dropLifetime: 35,
+  types: {
+    ammo: { label: 'Ammo', amount: 10, color: '#38bdf8', weight: 38 },
+    fuel: { label: 'Lantern Fuel', amount: 1, color: '#f59e0b', weight: 28 },
+    scrap: { label: 'Scrap', amount: 2, color: '#94a3b8', weight: 24 },
+    medkit: { label: 'Medkit', amount: 1, color: '#10b981', weight: 10 },
+  },
+});
+
+export const ENEMY_TYPES = Object.freeze({
+  stalker: {
+    id: 'stalker',
+    name: 'Shadow Stalker',
+    radius: 14,
+    maxHp: 52,
+    speed: 112,
+    lightSlowFactor: 0.58,
+    damage: 14,
+    attackCooldown: 0.9,
+    targetPreference: 'player',
+    scoreValue: 25,
+    color: '#a855f7',
+  },
+  crawler: {
+    id: 'crawler',
+    name: 'Night Crawler',
+    radius: 11,
+    maxHp: 34,
+    speed: 148,
+    lightSlowFactor: 0.78,
+    damage: 10,
+    attackCooldown: 0.7,
+    targetPreference: 'nearest',
+    scoreValue: 20,
+    color: '#ef4444',
+  },
+  brute: {
+    id: 'brute',
+    name: 'Hollow Brute',
+    radius: 21,
+    maxHp: 130,
+    speed: 72,
+    lightSlowFactor: 0.9,
+    damage: 20,
+    attackCooldown: 1.35,
+    targetPreference: 'camp',
+    scoreValue: 55,
+    color: '#f97316',
+  },
+});
+
+export const LEVELS = Object.freeze([
+  {
+    night: 1,
+    title: 'First Watch',
+    duration: 50,
+    spawnInterval: 3.4,
+    maxConcurrent: 7,
+    weights: { stalker: 60, crawler: 40, brute: 0 },
+  },
+  {
+    night: 2,
+    title: 'Closing Mist',
+    duration: 60,
+    spawnInterval: 2.9,
+    maxConcurrent: 10,
+    weights: { stalker: 45, crawler: 45, brute: 10 },
+  },
+  {
+    night: 3,
+    title: 'Perimeter Breach',
+    duration: 70,
+    spawnInterval: 2.5,
+    maxConcurrent: 13,
+    weights: { stalker: 35, crawler: 45, brute: 20 },
+  },
+  {
+    night: 4,
+    title: 'Deep Freeze',
+    duration: 80,
+    spawnInterval: 2.1,
+    maxConcurrent: 16,
+    weights: { stalker: 35, crawler: 40, brute: 25 },
+  },
+  {
+    night: 5,
+    title: 'Final Hour – G0153',
+    duration: 90,
+    spawnInterval: 1.75,
+    maxConcurrent: 20,
+    weights: { stalker: 30, crawler: 40, brute: 30 },
+  },
+]);

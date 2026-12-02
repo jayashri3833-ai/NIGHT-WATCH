@@ -1,0 +1,112 @@
+import { STORAGE_KEYS } from '../config.js';
+
+/**
+ * Procedural Web Audio API sound effects manager (no external audio assets needed).
+ */
+export class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.muted = this._loadMutedState();
+  }
+
+  _loadMutedState() {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.MUTED) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  _saveMutedState() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MUTED, String(this.muted));
+    } catch {
+      // Ignore storage failures in restricted browser environments.
+    }
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    this._saveMutedState();
+    return this.muted;
+  }
+
+  _playTone({ type = 'sine', freqStart = 440, freqEnd = 220, duration = 0.12, gain = 0.15 }) {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(25, freqEnd), now + duration);
+
+    env.gain.setValueAtTime(gain, now);
+    env.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(env);
+    env.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playShoot() {
+    this._playTone({ type: 'sawtooth', freqStart: 520, freqEnd: 110, duration: 0.09, gain: 0.11 });
+  }
+
+  playEmptyClick() {
+    this._playTone({ type: 'square', freqStart: 180, freqEnd: 120, duration: 0.05, gain: 0.06 });
+  }
+
+  playEnemyHit() {
+    this._playTone({ type: 'triangle', freqStart: 220, freqEnd: 95, duration: 0.08, gain: 0.1 });
+  }
+
+  playEnemyKill() {
+    this._playTone({ type: 'sawtooth', freqStart: 170, freqEnd: 55, duration: 0.16, gain: 0.13 });
+  }
+
+  playPlayerHurt() {
+    this._playTone({ type: 'sawtooth', freqStart: 150, freqEnd: 50, duration: 0.2, gain: 0.16 });
+  }
+
+  playPickup() {
+    this._playTone({ type: 'sine', freqStart: 520, freqEnd: 880, duration: 0.12, gain: 0.1 });
+  }
+
+  playLanternToggle() {
+    this._playTone({ type: 'triangle', freqStart: 380, freqEnd: 290, duration: 0.06, gain: 0.08 });
+  }
+
+  playCampAction() {
+    this._playTone({ type: 'sine', freqStart: 280, freqEnd: 480, duration: 0.18, gain: 0.12 });
+  }
+
+  playCampHit() {
+    this._playTone({ type: 'square', freqStart: 115, freqEnd: 48, duration: 0.18, gain: 0.14 });
+  }
+
+  playNightClear() {
+    this._playTone({ type: 'triangle', freqStart: 392, freqEnd: 659, duration: 0.35, gain: 0.14 });
+  }
+
+  playGameOver() {
+    this._playTone({ type: 'sawtooth', freqStart: 200, freqEnd: 45, duration: 0.48, gain: 0.18 });
+  }
+}

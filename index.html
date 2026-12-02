@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NIGHT WATCH – G0153 Survival</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <div id="canvas-stage">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Night Watch G0153 Game Canvas"></canvas>
+
+      <!-- In-Game HUD Overlay -->
+      <div id="hud-overlay" class="hud-overlay hidden">
+        <div class="hud-top">
+          <div class="hud-panel hud-vitals">
+            <div class="stat-row">
+              <span class="stat-label">HEALTH</span>
+              <div class="bar-track"><div id="bar-hp" class="bar-fill hp"></div></div>
+              <span id="val-hp" class="stat-num">100/100</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">STAMINA</span>
+              <div class="bar-track"><div id="bar-stamina" class="bar-fill stamina"></div></div>
+              <span id="val-stamina" class="stat-num">100</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">LANTERN</span>
+              <div class="bar-track"><div id="bar-lantern" class="bar-fill lantern"></div></div>
+              <span id="val-lantern" class="stat-num">100%</span>
+            </div>
+          </div>
+
+          <div class="hud-panel hud-night">
+            <div class="night-header">
+              <span id="val-night" class="night-title">NIGHT 1</span>
+              <span id="val-sector" class="sector-tag">SECTOR G0153</span>
+            </div>
+            <div class="bar-track dawn-track"><div id="bar-dawn" class="bar-fill dawn"></div></div>
+            <div class="night-meta">
+              <span id="val-timer">01:00 TO DAWN</span>
+              <span id="val-score">SCORE: 0</span>
+            </div>
+          </div>
+
+          <div class="hud-panel hud-camp">
+            <div class="stat-row">
+              <span class="stat-label">CAMP WALL</span>
+              <div class="bar-track"><div id="bar-camp-hp" class="bar-fill camp"></div></div>
+              <span id="val-camp-hp" class="stat-num">100%</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">WATCHFIRE</span>
+              <div class="bar-track"><div id="bar-camp-fire" class="bar-fill fire"></div></div>
+              <span id="val-camp-fire" class="stat-num">100%</span>
+            </div>
+            <div class="camp-actions-hint">Press <strong>E</strong> near camp to Stoke / Repair</div>
+          </div>
+        </div>
+
+        <div id="hud-toast" class="hud-toast hidden"></div>
+
+        <div class="hud-bottom">
+          <div class="hud-panel hud-supplies">
+            <div class="supply-pill"><span class="supply-key">AMMO</span><strong id="val-ammo">24</strong></div>
+            <div class="supply-pill"><span class="supply-key">FUEL</span><strong id="val-fuel">3</strong></div>
+            <div class="supply-pill"><span class="supply-key">SCRAP</span><strong id="val-scrap">4</strong></div>
+            <div class="supply-pill"><span class="supply-key">MEDKIT [H]</span><strong id="val-medkit">1</strong></div>
+          </div>
+
+          <div class="hud-panel hud-controls-mini">
+            <span><strong>WASD</strong> Move</span>
+            <span><strong>Shift</strong> Sprint</span>
+            <span><strong>LMB</strong> Shoot</span>
+            <span><strong>RMB</strong> Focus Beam</span>
+            <span><strong>F</strong> Lantern</span>
+            <span><strong>E</strong> Camp</span>
+            <span><strong>P</strong> Pause</span>
+            <button id="btn-mute-hud" class="btn-icon" type="button" title="Toggle Audio (M)">🔊</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Menu / Modal Screens -->
+      <div id="screen-menu" class="modal-overlay">
+        <div class="modal-card">
+          <div class="badge">OUTPOST G0153 • SURVIVAL PROTOCOL</div>
+          <h1>NIGHT WATCH</h1>
+          <p class="subtitle">
+            Hold the perimeter until dawn. Keep the watchfire burning, manage your lantern fuel,
+            scavenge dropped supplies, and fend off what stalks the dark.
+          </p>
+          <div class="controls-grid">
+            <div><strong>WASD / Arrows</strong> — Move</div>
+            <div><strong>Mouse + LMB</strong> — Aim &amp; Fire</div>
+            <div><strong>RMB (Hold)</strong> — Focus High Beam</div>
+            <div><strong>F</strong> — Toggle Lantern</div>
+            <div><strong>Shift</strong> — Sprint</div>
+            <div><strong>E</strong> — Stoke Fire / Repair Camp</div>
+            <div><strong>H</strong> — Use Medkit</div>
+            <div><strong>P / Esc</strong> — Pause</div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-start" class="btn-primary" type="button">BEGIN WATCH</button>
+            <button id="btn-mute-menu" class="btn-secondary" type="button">AUDIO: ON</button>
+          </div>
+          <p id="menu-highscore" class="highscore-line">BEST SCORE: 0</p>
+        </div>
+      </div>
+
+      <div id="screen-pause" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div class="badge">WATCH SUSPENDED</div>
+          <h2>PAUSED</h2>
+          <div class="modal-actions">
+            <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+            <button id="btn-restart-pause" class="btn-secondary" type="button">RESTART</button>
+            <button id="btn-quit-menu" class="btn-secondary" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screen-night-clear" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div class="badge success">DAWN BREAKS</div>
+          <h2 id="night-clear-title">NIGHT 1 SURVIVED</h2>
+          <p id="night-clear-summary" class="subtitle"></p>
+          <div class="modal-actions">
+            <button id="btn-next-night" class="btn-primary" type="button">CONTINUE TO NEXT NIGHT</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screen-gameover" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div id="gameover-badge" class="badge danger">OUTPOST LOST</div>
+          <h2 id="gameover-title">OVERRUN IN THE DARK</h2>
+          <p id="gameover-summary" class="subtitle"></p>
+          <div class="modal-actions">
+            <button id="btn-retry" class="btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-gameover-menu" class="btn-secondary" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="file-protocol-warning" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div class="badge danger">LOCAL SERVER REQUIRED</div>
+          <h2>Cannot Load ES Modules via file://</h2>
+          <p class="subtitle">
+            Browsers block JavaScript module imports when opened directly from disk.
+            Run <strong>start-local.bat</strong> or execute <code>python -m http.server 8080</code>
+            in the project folder, then open <code>http://localhost:8080</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.location.protocol === 'file:') {
+      document.getElementById('file-protocol-warning')?.classList.remove('hidden');
+    }
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

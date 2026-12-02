@@ -1,0 +1,315 @@
+import { GAME_STATES } from '../config.js';
+import { AudioManager } from './AudioManager.js';
+import { GameStateManager } from './GameStateManager.js';
+import { InputManager } from './InputManager.js';
+import { PlayerController } from '../entities/PlayerController.js';
+import { EnemyController } from '../entities/EnemyController.js';
+import { CampManager } from '../systems/CampManager.js';
+import { LightingSystem } from '../systems/LightingSystem.js';
+import { SupplyManager } from '../systems/SupplyManager.js';
+import { CollisionSystem } from '../systems/CollisionSystem.js';
+import { LevelManager } from '../systems/LevelManager.js';
+import { HUDManager } from '../ui/HUDManager.js';
+import { Renderer } from '../render/Renderer.js';
+import { randomRange } from '../utils/math.js';
+
+/**
+ * Central game coordinator: wires all modules, owns the requestAnimationFrame loop,
+ * separates fixed/clamped logic updates from rendering, and manages run lifecycle.
+ */
+export class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.lastTimestamp = 0;
+    this.rafId = null;
+
+    // Core modules
+    this.state = new GameStateManager(GAME_STATES.MENU);
+    this.input = new InputManager(canvas);
+    this.audio = new AudioManager();
+
+    // Gameplay systems & controllers
+    this.camp = new CampManager();
+    this.lighting = new LightingSystem();
+    this.supply = new SupplyManager();
+    this.player = new PlayerController();
+    this.enemyController = new EnemyController();
+    this.collision = new CollisionSystem();
+    this.level = new LevelManager();
+
+    // Transient frame effects (pure state data rendered by Renderer)
+    this.projectiles = [];
+    this.particles = [];
+
+    // Presentation modules
+    this.renderer = new Renderer(canvas);
+    this.hud = new HUDManager({
+      onStart: () => this.startNewGame(),
+      onResume: () => this.state.transitionTo(GAME_STATES.PLAYING),
+      onRestart: () => this.startNewGame(),
+      onReturnMenu: () => this.returnToMenu(),
+      onNextNight: () => this.startNextNight(),
+      onToggleMute: () => this.toggleMute(),
+    });
+
+    this.state.onChange((nextState) => {
+      this.hud.syncStateScreen(nextState, this.getSnapshot());
+    });
+
+    this.hud.syncMuteButton(this.audio.muted);
+    this.hud.syncStateScreen(this.state.current, this.getSnapshot());
+  }
+
+  start() {
+    this.lastTimestamp = performance.now();
+    const tick = (now) => {
+      const rawDt = (now - this.lastTimestamp) / 1000;
+      this.lastTimestamp = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+      this._handleGlobalShortcuts();
+
+      if (this.state.is(GAME_STATES.PLAYING)) {
+        this.update(dt);
+      }
+
+      this.hud.updateToast(dt);
+      this.renderer.render(this.getSnapshot());
+      this.input.endFrame();
+
+      this.rafId = requestAnimationFrame(tick);
+    };
+
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  stop() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.input.destroy();
+  }
+
+  _handleGlobalShortcuts() {
+    if (this.input.wasKeyPressed('KeyM')) {
+      this.toggleMute();
+    }
+    if (this.input.wasKeyPressed('KeyP') || this.input.wasKeyPressed('Escape')) {
+      this.state.togglePause();
+    }
+  }
+
+  toggleMute() {
+    const muted = this.audio.toggleMute();
+    this.hud.syncMuteButton(muted);
+  }
+
+  startNewGame() {
+    this.audio.unlock();
+    this.camp.reset();
+    this.lighting.reset();
+    this.supply.reset();
+    this.player.reset();
+    this.enemyController.reset();
+    this.level.reset();
+    this.projectiles = [];
+    this.particles = [];
+
+    this.state.transitionTo(GAME_STATES.PLAYING);
+    this.hud.showToast(`Night 1: ${this.level.getCurrentConfig().title}`);
+  }
+
+  startNextNight() {
+    this.audio.unlock();
+    this.level.advanceNight();
+    this.enemyController.reset();
+    this.projectiles = [];
+    this.particles = [];
+    this.player.x = this.camp.x + 78;
+    this.player.y = this.camp.y + 30;
+
+    this.state.transitionTo(GAME_STATES.PLAYING);
+    this.hud.showToast(`Night ${this.level.getNightNumber()}: ${this.level.getCurrentConfig().title}`);
+  }
+
+  returnToMenu() {
+    this.camp.reset();
+    this.lighting.reset();
+    this.supply.reset();
+    this.player.reset();
+    this.enemyController.reset();
+    this.level.reset();
+    this.projectiles = [];
+    this.particles = [];
+    this.state.transitionTo(GAME_STATES.MENU);
+  }
+
+  update(dt) {
+    // 1. Update core world timers & systems
+    this.level.update(dt);
+    this.camp.update(dt);
+    this.lighting.update(dt, this.supply);
+    this.supply.update(dt, this.camp, this.level.obstacles);
+
+    // 2. Player controller
+    const playerEvents = this.player.update(dt, this.input, {
+      lighting: this.lighting,
+      supply: this.supply,
+      camp: this.camp,
+    });
+    this._processPlayerEvents(playerEvents);
+
+    // 3. Projectiles & particles motion
+    this._updateProjectiles(dt);
+    this._updateParticles(dt);
+
+    // 4. Enemy controller
+    this.enemyController.update(dt, this.level, this.player, this.camp, this.lighting);
+
+    // 5. Collision resolution
+    const collisionEvents = this.collision.resolveFrame({
+      player: this.player,
+      enemyController: this.enemyController,
+      projectiles: this.projectiles,
+      camp: this.camp,
+      supply: this.supply,
+      obstacles: this.level.obstacles,
+    });
+    this._processCollisionEvents(collisionEvents);
+
+    // 6. HUD refresh
+    this.hud.update(this.getSnapshot());
+
+    // 7. Win / Loss / Dawn checks
+    if (this.player.isDead() || this.camp.isDestroyed()) {
+      this.audio.playGameOver();
+      this.state.transitionTo(GAME_STATES.GAME_OVER);
+      return;
+    }
+
+    if (this.level.isNightComplete()) {
+      this.audio.playNightClear();
+      this.level.addScore(100 * this.level.getNightNumber());
+      if (this.level.isFinalNight()) {
+        this.state.transitionTo(GAME_STATES.VICTORY);
+      } else {
+        this.state.transitionTo(GAME_STATES.NIGHT_COMPLETE);
+      }
+    }
+  }
+
+  _processPlayerEvents(events) {
+    for (const proj of events.projectiles) {
+      this.projectiles.push(proj);
+      this._spawnBurst(proj.x, proj.y, '#fef08a', 4, 90);
+    }
+
+    for (const sound of events.sounds) {
+      if (sound === 'shoot') this.audio.playShoot();
+      else if (sound === 'emptyClick') this.audio.playEmptyClick();
+      else if (sound === 'lanternToggle') this.audio.playLanternToggle();
+      else if (sound === 'pickup') this.audio.playPickup();
+      else if (sound === 'campAction') {
+        this.audio.playCampAction();
+        this._spawnBurst(this.camp.x, this.camp.y, '#fbbf24', 10, 110);
+      }
+    }
+
+    for (const msg of events.toasts) {
+      this.hud.showToast(msg);
+    }
+  }
+
+  _processCollisionEvents(events) {
+    for (const hit of events.hits) {
+      this.audio.playEnemyHit();
+      this._spawnBurst(hit.x, hit.y, hit.color, 5, 115);
+    }
+
+    for (const enemy of events.kills) {
+      this.audio.playEnemyKill();
+      this.level.recordKill(enemy);
+      this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
+
+      // Chance for slain hostile to drop supplies
+      if (Math.random() < 0.28) {
+        this.supply.spawnDropAt(enemy.x, enemy.y);
+      }
+    }
+
+    for (const drop of events.pickups) {
+      this.audio.playPickup();
+      if (drop.type === 'fuel' && this.lighting.fuel < 50) {
+        this.lighting.refuel(25);
+      }
+      this.hud.showToast(`Collected +${drop.amount} ${drop.label}`);
+    }
+
+    if (events.playerDamaged) {
+      this.audio.playPlayerHurt();
+      this._spawnBurst(this.player.x, this.player.y, '#ef4444', 8, 120);
+    }
+
+    if (events.campDamaged) {
+      this.audio.playCampHit();
+      this._spawnBurst(this.camp.x, this.camp.y, '#f97316', 6, 95);
+    }
+  }
+
+  _updateProjectiles(dt) {
+    for (const proj of this.projectiles) {
+      const dx = proj.vx * dt;
+      const dy = proj.vy * dt;
+      proj.x += dx;
+      proj.y += dy;
+      proj.traveled += Math.hypot(dx, dy);
+    }
+  }
+
+  _updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.92;
+      p.vy *= 0.92;
+      p.ttl -= dt;
+      if (p.ttl <= 0) {
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnBurst(x, y, color, count, maxSpeed) {
+    for (let i = 0; i < count; i++) {
+      const angle = randomRange(0, Math.PI * 2);
+      const speed = randomRange(maxSpeed * 0.3, maxSpeed);
+      const life = randomRange(0.18, 0.42);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: randomRange(1.8, 3.6),
+        color,
+        ttl: life,
+        maxTtl: life,
+      });
+    }
+  }
+
+  getSnapshot() {
+    return {
+      player: this.player,
+      enemies: this.enemyController.enemies,
+      projectiles: this.projectiles,
+      particles: this.particles,
+      camp: this.camp,
+      lighting: this.lighting,
+      supply: this.supply,
+      level: this.level,
+      mouse: this.input.mouse,
+    };
+  }
+}

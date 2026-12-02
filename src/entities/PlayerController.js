@@ -1,0 +1,151 @@
+import { PLAYER_CONFIG } from '../config.js';
+import { angleBetween, clamp } from '../utils/math.js';
+
+/**
+ * Controls player movement, stamina/sprint, aiming, shooting, medkits, and camp/lantern actions.
+ */
+export class PlayerController {
+  constructor() {
+    this.radius = PLAYER_CONFIG.radius;
+    this.maxHp = PLAYER_CONFIG.maxHp;
+    this.maxStamina = PLAYER_CONFIG.maxStamina;
+    this.reset();
+  }
+
+  reset() {
+    this.x = PLAYER_CONFIG.startX;
+    this.y = PLAYER_CONFIG.startY;
+    this.vx = 0;
+    this.vy = 0;
+    this.aimAngle = 0;
+    this.hp = this.maxHp;
+    this.stamina = this.maxStamina;
+    this.shootCooldown = 0;
+    this.invulnTimer = 0;
+    this.isSprinting = false;
+    this.walkPhase = 0;
+  }
+
+  /**
+   * Updates player state from input and returns discrete gameplay events
+   * (fired projectile, toast messages, sound cues) for the coordinator to route.
+   */
+  update(dt, input, systems) {
+    const { lighting, supply, camp } = systems;
+    const events = {
+      projectiles: [],
+      sounds: [],
+      toasts: [],
+    };
+
+    if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+
+    // Aim toward pointer in logical canvas coordinates
+    this.aimAngle = angleBetween(this.x, this.y, input.mouse.x, input.mouse.y);
+
+    // Movement & Sprint
+    const move = input.getMovementVector();
+    const isMoving = move.x !== 0 || move.y !== 0;
+    const wantsSprint = isMoving && (input.isKeyDown('ShiftLeft') || input.isKeyDown('ShiftRight'));
+
+    if (wantsSprint && this.stamina > 4) {
+      this.isSprinting = true;
+      this.stamina = Math.max(0, this.stamina - PLAYER_CONFIG.staminaDrainPerSec * dt);
+    } else {
+      this.isSprinting = false;
+      this.stamina = clamp(
+        this.stamina + PLAYER_CONFIG.staminaRegenPerSec * dt,
+        0,
+        this.maxStamina
+      );
+    }
+
+    const speed = PLAYER_CONFIG.walkSpeed * (this.isSprinting ? PLAYER_CONFIG.sprintMultiplier : 1);
+    this.vx = move.x * speed;
+    this.vy = move.y * speed;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    if (isMoving) {
+      this.walkPhase += dt * (this.isSprinting ? 14 : 9);
+    }
+
+    // Lantern toggle (F) & High-Beam Focus (Right Mouse Button)
+    if (input.wasKeyPressed('KeyF')) {
+      const toggled = lighting.toggle();
+      if (toggled) {
+        events.sounds.push('lanternToggle');
+      } else {
+        events.toasts.push('Lantern out of fuel');
+      }
+    }
+    lighting.setFocused(input.isMouseDown(2));
+
+    // Use Medkit (H)
+    if (input.wasKeyPressed('KeyH')) {
+      if (this.hp < this.maxHp && supply.consume('medkit', 1)) {
+        this.hp = clamp(this.hp + PLAYER_CONFIG.medkitHeal, 0, this.maxHp);
+        events.sounds.push('pickup');
+        events.toasts.push(`Medkit applied (+${PLAYER_CONFIG.medkitHeal} HP)`);
+      } else if (this.hp >= this.maxHp) {
+        events.toasts.push('Health is already full');
+      } else {
+        events.toasts.push('No medkits remaining');
+      }
+    }
+
+    // Camp interaction (E)
+    if (input.wasKeyPressed('KeyE')) {
+      if (camp.isPlayerInInteractRange(this)) {
+        const result = camp.interact(supply);
+        if (result.performed) {
+          events.sounds.push('campAction');
+        }
+        if (result.message) {
+          events.toasts.push(result.message);
+        }
+      } else {
+        events.toasts.push('Move closer to the camp to stoke or repair');
+      }
+    }
+
+    // Shoot (Left Mouse Button)
+    if (input.isMouseDown(0) && this.shootCooldown <= 0) {
+      this.shootCooldown = PLAYER_CONFIG.shootCooldown;
+      if (supply.consume('ammo', 1)) {
+        const muzzleDist = this.radius + 8;
+        const spawnX = this.x + Math.cos(this.aimAngle) * muzzleDist;
+        const spawnY = this.y + Math.sin(this.aimAngle) * muzzleDist;
+        events.projectiles.push({
+          x: spawnX,
+          y: spawnY,
+          vx: Math.cos(this.aimAngle) * PLAYER_CONFIG.projectileSpeed,
+          vy: Math.sin(this.aimAngle) * PLAYER_CONFIG.projectileSpeed,
+          radius: PLAYER_CONFIG.projectileRadius,
+          damage: PLAYER_CONFIG.projectileDamage,
+          traveled: 0,
+          maxRange: PLAYER_CONFIG.projectileRange,
+        });
+        lighting.addMuzzleFlash(spawnX, spawnY);
+        events.sounds.push('shoot');
+      } else {
+        events.sounds.push('emptyClick');
+        events.toasts.push('Out of ammo! Scavenge blue supply crates');
+      }
+    }
+
+    return events;
+  }
+
+  takeDamage(amount) {
+    if (this.invulnTimer > 0) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnTimer = PLAYER_CONFIG.invulnDuration;
+    return true;
+  }
+
+  isDead() {
+    return this.hp <= 0;
+  }
+}

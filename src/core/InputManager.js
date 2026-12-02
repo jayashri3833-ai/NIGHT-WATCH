@@ -1,0 +1,121 @@
+import { CANVAS_WIDTH, CANVAS_HEIGHT } from '../config.js';
+import { clamp } from '../utils/math.js';
+
+/**
+ * Captures keyboard and canvas-normalized pointer input with per-frame edge triggers.
+ */
+export class InputManager {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keysDown = new Set();
+    this.keysJustPressed = new Set();
+    this.mouseButtonsDown = new Set();
+    this.mouseJustPressed = new Set();
+    this.mouse = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 };
+
+    this._onKeyDown = this._handleKeyDown.bind(this);
+    this._onKeyUp = this._handleKeyUp.bind(this);
+    this._onMouseMove = this._handleMouseMove.bind(this);
+    this._onMouseDown = this._handleMouseDown.bind(this);
+    this._onMouseUp = this._handleMouseUp.bind(this);
+    this._onContextMenu = (e) => e.preventDefault();
+    this._onBlur = this._handleBlur.bind(this);
+
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+    canvas.addEventListener('mousemove', this._onMouseMove);
+    canvas.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('mouseup', this._onMouseUp);
+    canvas.addEventListener('contextmenu', this._onContextMenu);
+  }
+
+  _handleKeyDown(e) {
+    const code = e.code;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+      e.preventDefault();
+    }
+    if (!this.keysDown.has(code)) {
+      this.keysJustPressed.add(code);
+    }
+    this.keysDown.add(code);
+  }
+
+  _handleKeyUp(e) {
+    this.keysDown.delete(e.code);
+  }
+
+  _handleMouseMove(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const scaleX = CANVAS_WIDTH / rect.width;
+    const scaleY = CANVAS_HEIGHT / rect.height;
+    this.mouse.x = clamp((e.clientX - rect.left) * scaleX, 0, CANVAS_WIDTH);
+    this.mouse.y = clamp((e.clientY - rect.top) * scaleY, 0, CANVAS_HEIGHT);
+  }
+
+  _handleMouseDown(e) {
+    this._handleMouseMove(e);
+    if (!this.mouseButtonsDown.has(e.button)) {
+      this.mouseJustPressed.add(e.button);
+    }
+    this.mouseButtonsDown.add(e.button);
+  }
+
+  _handleMouseUp(e) {
+    this.mouseButtonsDown.delete(e.button);
+  }
+
+  _handleBlur() {
+    this.keysDown.clear();
+    this.keysJustPressed.clear();
+    this.mouseButtonsDown.clear();
+    this.mouseJustPressed.clear();
+  }
+
+  isKeyDown(code) {
+    return this.keysDown.has(code);
+  }
+
+  wasKeyPressed(code) {
+    return this.keysJustPressed.has(code);
+  }
+
+  isMouseDown(button = 0) {
+    return this.mouseButtonsDown.has(button);
+  }
+
+  wasMousePressed(button = 0) {
+    return this.mouseJustPressed.has(button);
+  }
+
+  getMovementVector() {
+    let x = 0;
+    let y = 0;
+    if (this.isKeyDown('KeyW') || this.isKeyDown('ArrowUp')) y -= 1;
+    if (this.isKeyDown('KeyS') || this.isKeyDown('ArrowDown')) y += 1;
+    if (this.isKeyDown('KeyA') || this.isKeyDown('ArrowLeft')) x -= 1;
+    if (this.isKeyDown('KeyD') || this.isKeyDown('ArrowRight')) x += 1;
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      x /= len;
+      y /= len;
+    }
+    return { x, y };
+  }
+
+  endFrame() {
+    this.keysJustPressed.clear();
+    this.mouseJustPressed.clear();
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    this.canvas.removeEventListener('mousemove', this._onMouseMove);
+    this.canvas.removeEventListener('mousedown', this._onMouseDown);
+    window.removeEventListener('mouseup', this._onMouseUp);
+    this.canvas.removeEventListener('contextmenu', this._onContextMenu);
+  }
+}
