@@ -236,7 +236,17 @@ export class Game {
     }
     this.level.reset(this.level.selectedNightIndex);
     const cfg = this.level.getCurrentConfig();
+    this._prepareLevelSystems(cfg);
 
+    this.hud.update(this.getSnapshot());
+    if (showIntro) {
+      this.state.transitionTo(GAME_STATES.LEVEL_INTRO);
+    } else {
+      this.beginPreparedLevel();
+    }
+  }
+
+  _prepareLevelSystems(cfg) {
     this.camp.reset(cfg.initialCampFire ?? this.camp.maxFireLevel);
     this.lighting.reset({
       isOn: cfg.initialLanternOn ?? true,
@@ -268,13 +278,6 @@ export class Game {
     this.bossPromptShown = false;
     this.idleFocusWasteTimer = 0;
     this.failureReason = '';
-
-    this.hud.update(this.getSnapshot());
-    if (showIntro) {
-      this.state.transitionTo(GAME_STATES.LEVEL_INTRO);
-    } else {
-      this.beginPreparedLevel();
-    }
   }
 
   beginPreparedLevel() {
@@ -290,42 +293,7 @@ export class Game {
     this.level.advanceNight();
     this.level.setSelectedNight(this.level.nightIndex);
     const cfg = this.level.getCurrentConfig();
-    this.lighting.reset({
-      isOn: cfg.initialLanternOn ?? true,
-      fuel: cfg.powerOutage
-        ? Math.min(this.lighting.fuel, cfg.initialLanternFuel ?? 64)
-        : this.lighting.fuel,
-      powerOutage: cfg.powerOutage,
-      drainMult: cfg.lanternDrainMult ?? 1,
-      visibilityMult: cfg.visibilityMult ?? 1,
-      blackoutInterval: cfg.blackoutInterval ?? 17,
-      blackoutWarningDuration: cfg.blackoutWarningDuration ?? 4.0,
-      blackoutDuration: cfg.blackoutDuration ?? 5.5,
-      restoreTargetFuel: cfg.restoreTargetFuel ?? 25,
-    });
-    this.enemyController.reset();
-    this.supply.spawnNightCaches(this.camp, this.level.obstacles, cfg);
-    this.hazards.spawnForLevel(cfg);
-    this.storm.reset(cfg);
-    this.projectiles = [];
-    this.particles = [];
-    this.shockwaves = [];
-    this.floatingTexts = [];
-    this.damageFlashTimer = 0;
-    this.cameraShakeTimer = 0;
-    this.playerStepTimer = 0;
-    this.stateAnimTimer = 0;
-    this.restorePromptShown = false;
-    this.killPromptShown = false;
-    this.bossPromptShown = false;
-    this.idleFocusWasteTimer = 0;
-    this.failureReason = '';
-    this.player.x = PLAYER_CONFIG.startX;
-    this.player.y = PLAYER_CONFIG.startY;
-    this.player.vx = 0;
-    this.player.vy = 0;
-    this.player.isMoving = false;
-    this.player.moveSpeedRatio = 0;
+    this._prepareLevelSystems(cfg);
 
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.LEVEL_INTRO);
