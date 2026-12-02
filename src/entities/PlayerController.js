@@ -1,4 +1,4 @@
-import { PLAYER_CONFIG } from '../config.js';
+import { PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
 import { angleBetween, clamp, lerp } from '../utils/math.js';
 
 /**
@@ -28,16 +28,18 @@ export class PlayerController {
     this.moveSpeedRatio = 0;
     this.walkPhase = 0;
     this.idlePhase = 0;
+    this.nearbyDropId = null;
   }
 
   /**
    * Updates player state from input and returns discrete gameplay events
-   * (fired projectile, toast messages, sound cues) for the coordinator to route.
+   * (fired projectile, pickups, toast messages, sound cues) for the coordinator to route.
    */
   update(dt, input, systems) {
     const { lighting, supply, camp } = systems;
     const events = {
       projectiles: [],
+      pickups: [],
       sounds: [],
       toasts: [],
     };
@@ -147,9 +149,20 @@ export class PlayerController {
       }
     }
 
-    // Camp interaction (E)
+    // Track nearest collectible supply drop for in-world [E] prompt
+    const nearestDrop = supply.findNearestDrop(this.x, this.y, SUPPLY_CONFIG.pickupRadius);
+    this.nearbyDropId = nearestDrop ? nearestDrop.id : null;
+
+    // Contextual Interaction (E): collect nearby supply item OR stoke/repair camp
     if (input.wasKeyPressed('KeyE')) {
-      if (camp.isPlayerInInteractRange(this)) {
+      if (nearestDrop) {
+        const collected = supply.collectDropById(nearestDrop.id);
+        if (collected) {
+          this.nearbyDropId = null;
+          events.pickups.push(collected);
+          events.sounds.push('pickup');
+        }
+      } else if (camp.isPlayerInInteractRange(this)) {
         const result = camp.interact(supply);
         if (result.performed) {
           events.sounds.push('campAction');
@@ -158,7 +171,7 @@ export class PlayerController {
           events.toasts.push(result.message);
         }
       } else {
-        events.toasts.push('Move closer to the camp to stoke or repair');
+        events.toasts.push('Move near a supply crate or the camp and press E');
       }
     }
 

@@ -94,20 +94,21 @@ export const LANTERN_CONFIG = Object.freeze({
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  initialAmmo: 24,
-  initialFuel: 3,
-  initialScrap: 4,
+  initialAmmo: 18,
+  initialFuel: 2,
+  initialScrap: 2,
   initialMedkits: 1,
-  pickupRadius: 24,
+  pickupRadius: 46,
   dropRadius: 12,
-  spawnInterval: 9.5,
-  maxActiveDrops: 7,
-  dropLifetime: 35,
+  spawnInterval: 13.5,
+  maxActiveDrops: 4,
+  maxPeriodicSpawnsPerNight: 4,
+  dropLifetime: 42,
   types: {
-    ammo: { label: 'Ammo', amount: 10, color: '#38bdf8', weight: 38 },
-    fuel: { label: 'Lantern Fuel', amount: 1, color: '#f59e0b', weight: 28 },
-    scrap: { label: 'Scrap', amount: 2, color: '#94a3b8', weight: 24 },
-    medkit: { label: 'Medkit', amount: 1, color: '#10b981', weight: 10 },
+    ammo: { label: 'Ammo', amount: 8, color: '#38bdf8', weight: 32 },
+    fuel: { label: 'Battery', amount: 1, color: '#f59e0b', weight: 30 },
+    scrap: { label: 'Defense Mat.', amount: 2, color: '#94a3b8', weight: 26 },
+    medkit: { label: 'First-Aid Kit', amount: 1, color: '#10b981', weight: 12 },
   },
 });
 

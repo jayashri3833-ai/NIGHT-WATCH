@@ -55,7 +55,7 @@
               <div class="bar-track"><div id="bar-camp-fire" class="bar-fill fire"></div></div>
               <span id="val-camp-fire" class="stat-num">100%</span>
             </div>
-            <div class="camp-actions-hint">Press <strong>E</strong> near camp to Stoke / Repair</div>
+            <div class="camp-actions-hint">Press <strong>E</strong> near supplies to Collect, or near camp to Stoke / Repair</div>
           </div>
         </div>
 
@@ -63,10 +63,11 @@
 
         <div class="hud-bottom">
           <div class="hud-panel hud-supplies">
-            <div class="supply-pill"><span class="supply-key">AMMO</span><strong id="val-ammo">24</strong></div>
-            <div class="supply-pill"><span class="supply-key">FUEL</span><strong id="val-fuel">3</strong></div>
-            <div class="supply-pill"><span class="supply-key">SCRAP</span><strong id="val-scrap">4</strong></div>
-            <div class="supply-pill"><span class="supply-key">MEDKIT [H]</span><strong id="val-medkit">1</strong></div>
+            <div id="pill-ammo" class="supply-pill"><span class="supply-key">AMMO</span><strong id="val-ammo">18</strong></div>
+            <div id="pill-fuel" class="supply-pill"><span class="supply-key">BATTERY</span><strong id="val-fuel">2</strong></div>
+            <div id="pill-scrap" class="supply-pill"><span class="supply-key">DEFENSE</span><strong id="val-scrap">2</strong></div>
+            <div id="pill-medkit" class="supply-pill"><span class="supply-key">FIRST-AID [H]</span><strong id="val-medkit">1</strong></div>
+            <div class="supply-pill supply-counter"><span class="supply-key">COLLECTED</span><strong id="val-collected">0</strong></div>
           </div>
 
           <div class="hud-panel hud-controls-mini">
@@ -142,15 +143,15 @@
               <div><strong>Q / Wheel / [ ]</strong> — Adjust Light Radius</div>
               <div><strong>R</strong> — Refuel Lantern (Fuel)</div>
               <div><strong>Shift</strong> — Sprint</div>
-              <div><strong>E</strong> — Stoke Fire / Repair Camp</div>
-              <div><strong>H</strong> — Use Medkit</div>
+              <div><strong>E</strong> — Collect Supply / Tend Camp</div>
+              <div><strong>H</strong> — Use First-Aid Kit</div>
               <div><strong>P / Esc / M</strong> — Pause / Mute</div>
             </div>
 
             <div class="tips-grid">
               <div class="tip-card">
-                <strong>CAMP &amp; FIRE</strong>
-                <span>Press <b>E</b> near the camp to repair barricades with Scrap or stoke the watchfire with Fuel.</span>
+                <strong>CAMP &amp; SUPPLIES</strong>
+                <span>Press <b>E</b> near glowing crates to collect limited Battery, First-Aid &amp; Defense supplies, or near camp to Repair / Stoke fire.</span>
               </div>
               <div class="tip-card">
                 <strong>LIGHT &amp; TACTICS</strong>

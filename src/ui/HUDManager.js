@@ -47,6 +47,13 @@ export class HUDManager {
       valFuel: document.getElementById('val-fuel'),
       valScrap: document.getElementById('val-scrap'),
       valMedkit: document.getElementById('val-medkit'),
+      valCollected: document.getElementById('val-collected'),
+      supplyPills: {
+        ammo: document.getElementById('pill-ammo'),
+        fuel: document.getElementById('pill-fuel'),
+        scrap: document.getElementById('pill-scrap'),
+        medkit: document.getElementById('pill-medkit'),
+      },
 
       toast: document.getElementById('hud-toast'),
       menuHighScore: document.getElementById('menu-highscore'),
@@ -232,6 +239,15 @@ export class HUDManager {
     this.toastTimer = duration;
   }
 
+  flashSupply(type) {
+    const pill = this.el.supplyPills?.[type];
+    if (!pill) return;
+    pill.classList.remove('collected-flash');
+    // Force reflow so rapid collections replay the pulse cleanly
+    void pill.offsetWidth;
+    pill.classList.add('collected-flash');
+  }
+
   updateToast(dt) {
     if (this.toastTimer <= 0) return;
     this.toastTimer -= dt;
@@ -356,5 +372,6 @@ export class HUDManager {
     if (this.el.valFuel) this.el.valFuel.textContent = String(supply.inventory.fuel || 0);
     if (this.el.valScrap) this.el.valScrap.textContent = String(supply.inventory.scrap || 0);
     if (this.el.valMedkit) this.el.valMedkit.textContent = String(supply.inventory.medkit || 0);
+    if (this.el.valCollected) this.el.valCollected.textContent = String(supply.totalCollected || 0);
   }
 }

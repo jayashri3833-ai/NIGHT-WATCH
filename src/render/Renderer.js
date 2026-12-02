@@ -73,7 +73,7 @@ export class Renderer {
     this._drawTerrain(ctx, snapshot);
     this._drawCamp(ctx, snapshot.camp);
     this._drawObstacles(ctx, snapshot.level.obstacles);
-    this._drawSupplyDrops(ctx, snapshot.supply.drops);
+    this._drawSupplyDrops(ctx, snapshot.supply.drops, snapshot.player.nearbyDropId);
     this._drawEnemies(ctx, snapshot.enemies);
     this._drawProjectiles(ctx, snapshot.projectiles);
     this._drawPlayer(ctx, snapshot.player, snapshot.lighting);
@@ -82,6 +82,7 @@ export class Renderer {
     this._drawLightingLayer(ctx, snapshot);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot.enemies);
+    this._drawSupplyPromptsAndFloatingTexts(ctx, snapshot);
     this._drawReticle(ctx, snapshot.mouse, snapshot.lighting);
 
     ctx.restore();
@@ -416,18 +417,26 @@ export class Renderer {
     }
   }
 
-  _drawSupplyDrops(ctx, drops) {
+  _drawSupplyDrops(ctx, drops, nearbyDropId = null) {
+    const glyphMap = {
+      ammo: 'A',
+      fuel: 'B',
+      scrap: 'D',
+      medkit: '+',
+    };
+
     for (const drop of drops) {
       const bob = Math.sin(drop.bobPhase) * 2.5;
       const y = drop.y + bob;
+      const isTarget = drop.id === nearbyDropId;
 
       ctx.save();
-      // Subtle beacon halo
+      // Subtle beacon halo (brighter when player is in E-collection range)
       ctx.strokeStyle = drop.color;
-      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(drop.bobPhase * 2);
-      ctx.lineWidth = 2;
+      ctx.globalAlpha = isTarget ? 0.92 : 0.35 + 0.2 * Math.sin(drop.bobPhase * 2);
+      ctx.lineWidth = isTarget ? 2.5 : 2;
       ctx.beginPath();
-      ctx.arc(drop.x, y, drop.radius + 5, 0, Math.PI * 2);
+      ctx.arc(drop.x, y, drop.radius + (isTarget ? 8 : 5), 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.globalAlpha = 1;
@@ -439,10 +448,10 @@ export class Renderer {
 
       // Type glyph
       ctx.fillStyle = drop.color;
-      ctx.font = 'bold 11px sans-serif';
+      ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const symbol = drop.type[0].toUpperCase();
+      const symbol = glyphMap[drop.type] || drop.type[0].toUpperCase();
       ctx.fillText(symbol, drop.x, y + 0.5);
       ctx.restore();
     }
@@ -759,6 +768,55 @@ export class Renderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  _drawSupplyPromptsAndFloatingTexts(ctx, snapshot) {
+    const { supply, player, floatingTexts } = snapshot;
+
+    // Show [E] Collect prompt above targeted drop even at night edge
+    if (player.nearbyDropId !== null) {
+      const drop = supply.drops.find((d) => d.id === player.nearbyDropId);
+      if (drop) {
+        const label = `[E] Collect ${drop.label}`;
+        ctx.save();
+        ctx.font = 'bold 11px sans-serif';
+        const textW = ctx.measureText(label).width;
+        const padX = 8;
+        const boxW = textW + padX * 2;
+        const boxH = 20;
+        const bx = drop.x - boxW / 2;
+        const by = drop.y - drop.radius - 28;
+
+        ctx.fillStyle = 'rgba(11, 15, 22, 0.88)';
+        ctx.strokeStyle = drop.color;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeRect(bx, by, boxW, boxH);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, drop.x, by + boxH / 2 + 0.5);
+        ctx.restore();
+      }
+    }
+
+    // Floating collection feedback text
+    if (floatingTexts && floatingTexts.length > 0) {
+      ctx.save();
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const ft of floatingTexts) {
+        const alpha = clamp(ft.ttl / ft.maxTtl, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#090d14';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.restore();
+    }
   }
 
   _drawReticle(ctx, mouse, lighting) {

@@ -1,4 +1,4 @@
-import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG } from '../config.js';
+import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG, SUPPLY_CONFIG } from '../config.js';
 import { AudioManager } from './AudioManager.js';
 import { GameStateManager } from './GameStateManager.js';
 import { InputManager } from './InputManager.js';
@@ -40,6 +40,7 @@ export class Game {
     // Transient frame effects (pure state data rendered by Renderer)
     this.projectiles = [];
     this.particles = [];
+    this.floatingTexts = [];
 
     // Presentation modules
     this.renderer = new Renderer(canvas);
@@ -139,8 +140,10 @@ export class Game {
     this.player.reset();
     this.enemyController.reset();
     this.level.reset(this.level.selectedNightIndex);
+    this.supply.spawnNightCaches(this.camp, this.level.obstacles);
     this.projectiles = [];
     this.particles = [];
+    this.floatingTexts = [];
 
     const cfg = this.level.getCurrentConfig();
     this.state.transitionTo(GAME_STATES.PLAYING);
@@ -151,8 +154,10 @@ export class Game {
     this.audio.unlock();
     this.level.advanceNight();
     this.enemyController.reset();
+    this.supply.spawnNightCaches(this.camp, this.level.obstacles);
     this.projectiles = [];
     this.particles = [];
+    this.floatingTexts = [];
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
@@ -173,6 +178,7 @@ export class Game {
     this.level.reset();
     this.projectiles = [];
     this.particles = [];
+    this.floatingTexts = [];
     this.state.transitionTo(GAME_STATES.MENU);
   }
 
@@ -191,9 +197,10 @@ export class Game {
     });
     this._processPlayerEvents(playerEvents);
 
-    // 3. Projectiles & particles motion
+    // 3. Projectiles, particles & floating feedback text
     this._updateProjectiles(dt);
     this._updateParticles(dt);
+    this._updateFloatingTexts(dt);
 
     // 4. Enemy controller
     this.enemyController.update(dt, this.level, this.player, this.camp, this.lighting);
@@ -204,7 +211,6 @@ export class Game {
       enemyController: this.enemyController,
       projectiles: this.projectiles,
       camp: this.camp,
-      supply: this.supply,
       obstacles: this.level.obstacles,
       lighting: this.lighting,
     });
@@ -249,6 +255,24 @@ export class Game {
       }
     }
 
+    for (const drop of events.pickups || []) {
+      this._spawnBurst(drop.x, drop.y, drop.color, 12, 130);
+      this.hud.flashSupply(drop.type);
+
+      if (drop.type === 'fuel') {
+        const restored = this.lighting.refuel(LANTERN_CONFIG.pickupEnergyRestore);
+        const text = restored
+          ? `+${drop.amount} ${drop.label} (+${LANTERN_CONFIG.pickupEnergyRestore}% Light)`
+          : `+${drop.amount} ${drop.label}`;
+        this._spawnFloatingText(drop.x, drop.y - 12, text, drop.color);
+        this.hud.showToast(`Collected ${text}`);
+      } else {
+        const text = `+${drop.amount} ${drop.label}`;
+        this._spawnFloatingText(drop.x, drop.y - 12, text, drop.color);
+        this.hud.showToast(`Collected ${text}`);
+      }
+    }
+
     for (const msg of events.toasts) {
       this.hud.showToast(msg);
     }
@@ -265,24 +289,10 @@ export class Game {
       this.level.recordKill(enemy);
       this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
 
-      // Chance for slain hostile to drop supplies
-      if (Math.random() < 0.28) {
+      // Limited chance for slain hostile to drop supplies within active drop cap
+      if (this.supply.drops.length < SUPPLY_CONFIG.maxActiveDrops && Math.random() < 0.22) {
         this.supply.spawnDropAt(enemy.x, enemy.y);
       }
-    }
-
-    for (const drop of events.pickups) {
-      this.audio.playPickup();
-      if (drop.type === 'fuel') {
-        const restored = this.lighting.refuel(LANTERN_CONFIG.pickupEnergyRestore);
-        if (restored) {
-          this.hud.showToast(
-            `Collected +${drop.amount} ${drop.label} (+${LANTERN_CONFIG.pickupEnergyRestore}% Light)`
-          );
-          continue;
-        }
-      }
-      this.hud.showToast(`Collected +${drop.amount} ${drop.label}`);
     }
 
     if (events.playerDamaged) {
@@ -321,6 +331,28 @@ export class Game {
     }
   }
 
+  _updateFloatingTexts(dt) {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.ttl -= dt;
+      if (ft.ttl <= 0) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnFloatingText(x, y, text, color = '#f8fafc') {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      ttl: 1.05,
+      maxTtl: 1.05,
+    });
+  }
+
   _spawnBurst(x, y, color, count, maxSpeed) {
     for (let i = 0; i < count; i++) {
       const angle = randomRange(0, Math.PI * 2);
@@ -345,6 +377,7 @@ export class Game {
       enemies: this.enemyController.enemies,
       projectiles: this.projectiles,
       particles: this.particles,
+      floatingTexts: this.floatingTexts,
       camp: this.camp,
       lighting: this.lighting,
       supply: this.supply,

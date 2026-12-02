@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS, SUPPLY_CONFIG } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS } from '../config.js';
 import { clamp, distance } from '../utils/math.js';
 
 /**
@@ -139,11 +139,10 @@ export class CollisionSystem {
    * Resolves all active collisions for a simulation tick and returns
    * structured events (hits, kills, pickups, playerDamage, campDamage).
    */
-  resolveFrame({ player, enemyController, projectiles, camp, supply, obstacles, lighting }) {
+  resolveFrame({ player, enemyController, projectiles, camp, obstacles, lighting }) {
     const events = {
       hits: [],
       kills: [],
-      pickups: [],
       playerDamaged: false,
       campDamaged: false,
     };
@@ -274,26 +273,6 @@ export class CollisionSystem {
           if (applied) {
             events.playerDamaged = true;
           }
-        }
-      }
-    }
-
-    // 5. Player vs Supply Drops
-    for (let dIdx = supply.drops.length - 1; dIdx >= 0; dIdx--) {
-      const drop = supply.drops[dIdx];
-      if (
-        this.circleIntersects(
-          player.x,
-          player.y,
-          SUPPLY_CONFIG.pickupRadius,
-          drop.x,
-          drop.y,
-          drop.radius
-        )
-      ) {
-        const collected = supply.collectDrop(dIdx);
-        if (collected) {
-          events.pickups.push(collected);
         }
       }
     }

@@ -1,14 +1,17 @@
-import { PLAYABLE_BOUNDS, SUPPLY_CONFIG } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, PLAYABLE_BOUNDS, SUPPLY_CONFIG } from '../config.js';
 import { distance, pickWeighted, randomRange } from '../utils/math.js';
 
 /**
- * Manages player supply inventory (ammo, fuel, scrap, medkits) and world supply drops.
+ * Manages limited player survival supplies (batteries/fuel, first-aid kits,
+ * defensive materials, ammo), predefined/random world supply caches, and E-key collection.
  */
 export class SupplyManager {
   constructor() {
     this.inventory = {};
     this.drops = [];
     this.spawnTimer = 0;
+    this.periodicSpawnsThisNight = 0;
+    this.totalCollected = 0;
     this.nextDropId = 1;
     this.reset();
   }
@@ -21,7 +24,52 @@ export class SupplyManager {
       medkit: SUPPLY_CONFIG.initialMedkits,
     };
     this.drops = [];
-    this.spawnTimer = 3.5;
+    this.spawnTimer = 7.0;
+    this.periodicSpawnsThisNight = 0;
+    this.totalCollected = 0;
+  }
+
+  /**
+   * Places a limited set of predefined tactical caches around the clearing at night start.
+   */
+  spawnNightCaches(camp, obstacles = []) {
+    this.drops = [];
+    this.periodicSpawnsThisNight = 0;
+    this.spawnTimer = SUPPLY_CONFIG.spawnInterval;
+
+    const cx = CANVAS_WIDTH / 2;
+    const cy = CANVAS_HEIGHT / 2;
+    const presetSpots = [
+      { x: cx - 220, y: cy + 72, type: 'fuel' },
+      { x: cx + 230, y: cy - 68, type: 'scrap' },
+      { x: cx - 340, y: cy - 165, type: 'medkit' },
+      { x: cx + 335, y: cy + 175, type: 'ammo' },
+    ];
+
+    for (const spot of presetSpots) {
+      if (this._isSpotClear(spot.x, spot.y, camp, obstacles)) {
+        this.spawnDropAt(spot.x, spot.y, spot.type);
+      }
+    }
+  }
+
+  _isSpotClear(x, y, camp, obstacles = []) {
+    if (
+      x < PLAYABLE_BOUNDS.left + 24 ||
+      x > PLAYABLE_BOUNDS.right - 24 ||
+      y < PLAYABLE_BOUNDS.top + 24 ||
+      y > PLAYABLE_BOUNDS.bottom - 24
+    ) {
+      return false;
+    }
+    if (distance(x, y, camp.x, camp.y) < camp.barricadeRadius + 30) return false;
+    const blocked = obstacles.some((obs) => {
+      if (obs.shape === 'box') {
+        return Math.abs(x - obs.x) < obs.w * 0.5 + 20 && Math.abs(y - obs.y) < obs.h * 0.5 + 20;
+      }
+      return distance(x, y, obs.x, obs.y) < obs.radius + 22;
+    });
+    return !blocked;
   }
 
   canAfford(type, amount = 1) {
@@ -51,8 +99,13 @@ export class SupplyManager {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = SUPPLY_CONFIG.spawnInterval;
-      if (this.drops.length < SUPPLY_CONFIG.maxActiveDrops) {
-        this.spawnRandomDrop(camp, obstacles);
+      if (
+        this.drops.length < SUPPLY_CONFIG.maxActiveDrops &&
+        this.periodicSpawnsThisNight < SUPPLY_CONFIG.maxPeriodicSpawnsPerNight
+      ) {
+        if (this.spawnRandomDrop(camp, obstacles)) {
+          this.periodicSpawnsThisNight += 1;
+        }
       }
     }
   }
@@ -71,18 +124,7 @@ export class SupplyManager {
       const x = randomRange(PLAYABLE_BOUNDS.left + pad, PLAYABLE_BOUNDS.right - pad);
       const y = randomRange(PLAYABLE_BOUNDS.top + pad, PLAYABLE_BOUNDS.bottom - pad);
 
-      // Avoid dropping right inside the central camp fire or on obstacles.
-      if (distance(x, y, camp.x, camp.y) < camp.barricadeRadius + 36) continue;
-      const blocked = obstacles.some((obs) => {
-        if (obs.shape === 'box') {
-          return (
-            Math.abs(x - obs.x) < obs.w * 0.5 + 24 &&
-            Math.abs(y - obs.y) < obs.h * 0.5 + 24
-          );
-        }
-        return distance(x, y, obs.x, obs.y) < obs.radius + 26;
-      });
-      if (blocked) continue;
+      if (!this._isSpotClear(x, y, camp, obstacles)) continue;
 
       this.spawnDropAt(x, y, this._pickDropType());
       return true;
@@ -103,14 +145,41 @@ export class SupplyManager {
       radius: SUPPLY_CONFIG.dropRadius,
       ttl: SUPPLY_CONFIG.dropLifetime,
       bobPhase: Math.random() * Math.PI * 2,
+      collected: false,
     });
+  }
+
+  findNearestDrop(px, py, maxRange = SUPPLY_CONFIG.pickupRadius) {
+    let best = null;
+    let bestDist = maxRange;
+    for (const drop of this.drops) {
+      if (drop.collected) continue;
+      const d = distance(px, py, drop.x, drop.y);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = drop;
+      }
+    }
+    return best;
+  }
+
+  collectDropById(dropId) {
+    const index = this.drops.findIndex((d) => d.id === dropId);
+    if (index === -1) return null;
+    const drop = this.drops[index];
+    if (!drop || drop.collected) return null;
+
+    // Mark collected before removing so the same supply item can never be collected twice.
+    drop.collected = true;
+    this.drops.splice(index, 1);
+    this.add(drop.type, drop.amount);
+    this.totalCollected += 1;
+    return drop;
   }
 
   collectDrop(index) {
     const drop = this.drops[index];
-    if (!drop) return null;
-    this.add(drop.type, drop.amount);
-    this.drops.splice(index, 1);
-    return drop;
+    if (!drop || drop.collected) return null;
+    return this.collectDropById(drop.id);
   }
 }
