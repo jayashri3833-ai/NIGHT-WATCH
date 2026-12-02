@@ -13,11 +13,13 @@ export const PLAYABLE_BOUNDS = Object.freeze({
 
 export const GAME_STATES = Object.freeze({
   MENU: 'MENU',
+  LEVEL_SELECT: 'LEVEL_SELECT',
+  LEVEL_INTRO: 'LEVEL_INTRO',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
-  NIGHT_COMPLETE: 'NIGHT_COMPLETE',
   VICTORY: 'VICTORY',
   GAME_OVER: 'GAME_OVER',
+  FINAL_COMPLETE: 'FINAL_COMPLETE',
 });
 
 export const STORAGE_KEYS = Object.freeze({

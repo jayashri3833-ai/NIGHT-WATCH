@@ -50,10 +50,14 @@ export class Game {
     // Presentation modules
     this.renderer = new Renderer(canvas);
     this.hud = new HUDManager({
-      onStart: (nightIndex) => this.startNewGame(nightIndex),
+      onStart: (nightIndex) => this.startNewGame(nightIndex, { showIntro: true }),
+      onBeginLevel: () => this.beginPreparedLevel(),
+      onOpenLevelSelect: () => this.state.transitionTo(GAME_STATES.LEVEL_SELECT),
+      onCloseLevelSelect: () => this.state.transitionTo(GAME_STATES.MENU),
+      onIntroBack: () => this.state.transitionTo(GAME_STATES.LEVEL_SELECT),
       onPause: () => this.state.togglePause(),
       onResume: () => this.state.transitionTo(GAME_STATES.PLAYING),
-      onRestart: () => this.startNewGame(this.level.selectedNightIndex),
+      onRestart: () => this.startNewGame(this.level.nightIndex, { showIntro: false }),
       onReturnMenu: () => this.returnToMenu(),
       onNextNight: () => this.startNextNight(),
       onToggleMute: () => this.toggleMute(),
@@ -84,12 +88,17 @@ export class Game {
 
       if (this.state.is(GAME_STATES.PLAYING)) {
         this.update(dt);
-      } else if (this.state.is(GAME_STATES.MENU)) {
-        // Keep the watchfire gently flickering behind the main menu backdrop.
+        this.hud.updateToast(dt);
+      } else if (
+        this.state.is(GAME_STATES.MENU) ||
+        this.state.is(GAME_STATES.LEVEL_SELECT) ||
+        this.state.is(GAME_STATES.LEVEL_INTRO)
+      ) {
+        // Keep the watchfire gently flickering behind menu/intro backdrops; freeze all timers when PAUSED.
         this.camp.flickerPhase += dt * 5.5;
+        this.hud.updateToast(dt);
       }
 
-      this.hud.updateToast(dt);
       this.renderer.render(this.getSnapshot());
       this.input.endFrame();
 
@@ -110,6 +119,20 @@ export class Game {
   _handleGlobalShortcuts() {
     if (this.input.wasKeyPressed('KeyM')) {
       this.toggleMute();
+    }
+    if (this.state.is(GAME_STATES.LEVEL_SELECT)) {
+      if (this.input.wasKeyPressed('Escape')) {
+        this.state.transitionTo(GAME_STATES.MENU);
+      }
+      return;
+    }
+    if (this.state.is(GAME_STATES.LEVEL_INTRO)) {
+      if (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space')) {
+        this.beginPreparedLevel();
+      } else if (this.input.wasKeyPressed('Escape')) {
+        this.state.transitionTo(GAME_STATES.LEVEL_SELECT);
+      }
+      return;
     }
     if (this.input.wasKeyPressed('Escape') && this.state.is(GAME_STATES.MENU)) {
       this.hud.closeMenuSubpanel();
@@ -148,7 +171,7 @@ export class Game {
     this.hud.showToast('Saved progression reset to Night 1');
   }
 
-  startNewGame(nightIndex = this.level.selectedNightIndex) {
+  startNewGame(nightIndex = this.level.selectedNightIndex, { showIntro = true } = {}) {
     this.audio.unlock();
     if (!this.level.setSelectedNight(nightIndex)) {
       this.hud.showToast('Complete the previous night to unlock this level!');
@@ -181,10 +204,22 @@ export class Game {
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
+    this.failureReason = '';
 
     this.hud.update(this.getSnapshot());
+    if (showIntro) {
+      this.state.transitionTo(GAME_STATES.LEVEL_INTRO);
+    } else {
+      this.beginPreparedLevel();
+    }
+  }
+
+  beginPreparedLevel() {
+    this.audio.unlock();
+    const cfg = this.level.getCurrentConfig();
+    this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
-    this.hud.showToast(`Night ${cfg.night}: ${cfg.title} (${cfg.difficulty || 'Normal'})`);
+    this.hud.showToast(`Level ${cfg.night}: ${cfg.title} (${cfg.difficulty || 'Normal'})`);
   }
 
   startNextNight() {
@@ -215,6 +250,7 @@ export class Game {
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
+    this.failureReason = '';
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
@@ -223,8 +259,7 @@ export class Game {
     this.player.moveSpeedRatio = 0;
 
     this.hud.update(this.getSnapshot());
-    this.state.transitionTo(GAME_STATES.PLAYING);
-    this.hud.showToast(`Night ${this.level.getNightNumber()}: ${cfg.title}`);
+    this.state.transitionTo(GAME_STATES.LEVEL_INTRO);
   }
 
   returnToMenu() {
@@ -318,7 +353,10 @@ export class Game {
     // 7. Win / Loss / Dawn checks
     if (this.player.isDead() || this.camp.isDestroyed()) {
       this.audio.playGameOver();
-      this.state.transitionTo(GAME_STATES.GAME_OVER);
+      const reason = this.camp.isDestroyed()
+        ? 'The camp barricade was destroyed by night creatures.'
+        : this.failureReason || 'The watchman fell in the dark.';
+      this.state.transitionTo(GAME_STATES.GAME_OVER, { reason });
       return;
     }
 
@@ -355,9 +393,9 @@ export class Game {
       const clearResult = this.level.markNightCleared();
       this.hud.update(this.getSnapshot());
       if (this.level.isFinalNight()) {
-        this.state.transitionTo(GAME_STATES.VICTORY, clearResult);
+        this.state.transitionTo(GAME_STATES.FINAL_COMPLETE, clearResult);
       } else {
-        this.state.transitionTo(GAME_STATES.NIGHT_COMPLETE, clearResult);
+        this.state.transitionTo(GAME_STATES.VICTORY, clearResult);
       }
     }
   }
@@ -399,6 +437,7 @@ export class Game {
       ) {
         const applied = this.player.takeDamage(STORM_CONFIG.branchDamage);
         if (applied) {
+          this.failureReason = 'The watchman was struck down by a falling storm branch.';
           this.audio.playPlayerHurt();
           this._spawnBurst(this.player.x, this.player.y, '#ef4444', 9, 130);
           this.hud.showToast('Struck by a falling branch!');
@@ -511,11 +550,15 @@ export class Game {
     }
 
     if (events.playerDamaged) {
+      this.failureReason = this.enemyController.boss
+        ? 'The watchman fell to the Elder Nightfiend.'
+        : 'The watchman was overwhelmed by forest creatures.';
       this.audio.playPlayerHurt();
       this._spawnBurst(this.player.x, this.player.y, '#ef4444', 8, 120);
     }
 
     if (events.hazardDamaged) {
+      this.failureReason = 'The watchman succumbed to the Freezing Mist hazard.';
       this.audio.playPlayerHurt();
       this._spawnBurst(this.player.x, this.player.y, '#38bdf8', 7, 110);
       this.hud.showToast('Chilled by Freezing Mist — stay clear!');

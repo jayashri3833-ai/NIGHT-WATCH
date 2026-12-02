@@ -13,9 +13,11 @@ export class HUDManager {
     this.el = {
       hud: document.getElementById('hud-overlay'),
       screenMenu: document.getElementById('screen-menu'),
+      screenLevelIntro: document.getElementById('screen-level-intro'),
       screenPause: document.getElementById('screen-pause'),
       screenNightClear: document.getElementById('screen-night-clear'),
       screenGameOver: document.getElementById('screen-gameover'),
+      screenFinalComplete: document.getElementById('screen-final-complete'),
 
       menuPanels: {
         home: document.getElementById('menu-panel-home'),
@@ -81,11 +83,34 @@ export class HUDManager {
       sliderVolume: document.getElementById('slider-volume'),
       valVolumePct: document.getElementById('val-volume-pct'),
 
+      introBadge: document.getElementById('intro-badge'),
+      introTitle: document.getElementById('intro-title'),
+      introDescription: document.getElementById('intro-description'),
+      introObjective: document.getElementById('intro-objective'),
+      introTags: document.getElementById('intro-tags'),
+      btnBeginLevel: document.getElementById('btn-begin-level'),
+      btnIntroBack: document.getElementById('btn-intro-back'),
+
       nightClearTitle: document.getElementById('night-clear-title'),
       nightClearSummary: document.getElementById('night-clear-summary'),
+      vicLevel: document.getElementById('vic-level'),
+      vicScore: document.getElementById('vic-score'),
+      vicTime: document.getElementById('vic-time'),
+      btnVictoryMenu: document.getElementById('btn-victory-menu'),
+
       gameOverBadge: document.getElementById('gameover-badge'),
       gameOverTitle: document.getElementById('gameover-title'),
       gameOverSummary: document.getElementById('gameover-summary'),
+      goScore: document.getElementById('go-score'),
+      goBest: document.getElementById('go-best'),
+      goTime: document.getElementById('go-time'),
+
+      finalSummary: document.getElementById('final-summary'),
+      finalScore: document.getElementById('final-score'),
+      finalBest: document.getElementById('final-best'),
+      finalTime: document.getElementById('final-time'),
+      btnFinalReplay: document.getElementById('btn-final-replay'),
+      btnFinalMenu: document.getElementById('btn-final-menu'),
 
       btnStart: document.getElementById('btn-start'),
       btnOpenHowto: document.getElementById('btn-open-howto'),
@@ -121,7 +146,13 @@ export class HUDManager {
 
     this.el.btnStart?.addEventListener('click', click(() => this.handlers.onStart()));
     this.el.btnOpenHowto?.addEventListener('click', click(() => this.showMenuPanel('howto')));
-    this.el.btnOpenLevels?.addEventListener('click', click(() => this.showMenuPanel('levels')));
+    this.el.btnOpenLevels?.addEventListener('click', click(() => {
+      if (this.handlers.onOpenLevelSelect) {
+        this.handlers.onOpenLevelSelect();
+      } else {
+        this.showMenuPanel('levels');
+      }
+    }));
     this.el.btnOpenSound?.addEventListener('click', click(() => this.showMenuPanel('sound')));
     this.el.btnOpenCredits?.addEventListener('click', click(() => this.showMenuPanel('credits')));
 
@@ -129,8 +160,17 @@ export class HUDManager {
     this.el.btnLevelsBack?.addEventListener('click', click(() => {
       this._resetConfirmPending = false;
       if (this.el.btnResetProgress) this.el.btnResetProgress.textContent = 'RESET PROGRESS';
-      this.showMenuPanel('home');
+      if (this.handlers.onCloseLevelSelect) {
+        this.handlers.onCloseLevelSelect();
+      } else {
+        this.showMenuPanel('home');
+      }
     }));
+    this.el.btnBeginLevel?.addEventListener('click', click(() => this.handlers.onBeginLevel?.()));
+    this.el.btnIntroBack?.addEventListener('click', click(() => this.handlers.onIntroBack?.()));
+    this.el.btnVictoryMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
+    this.el.btnFinalReplay?.addEventListener('click', click(() => this.handlers.onRestart()));
+    this.el.btnFinalMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
     this.el.btnResetProgress?.addEventListener('click', () => {
       this.handlers.onUiClick?.();
       if (!this._resetConfirmPending) {
@@ -320,17 +360,18 @@ export class HUDManager {
   syncStateScreen(state, snapshot, payload = null) {
     const { level, camp, player, supply } = snapshot;
 
-    this.el.hud?.classList.toggle(
-      'hidden',
-      state === GAME_STATES.MENU
-    );
-    this.el.screenMenu?.classList.toggle('hidden', state !== GAME_STATES.MENU);
+    const showHud =
+      state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
+    this.el.hud?.classList.toggle('hidden', !showHud);
+
+    const isMenuBackdrop =
+      state === GAME_STATES.MENU || state === GAME_STATES.LEVEL_SELECT;
+    this.el.screenMenu?.classList.toggle('hidden', !isMenuBackdrop);
+    this.el.screenLevelIntro?.classList.toggle('hidden', state !== GAME_STATES.LEVEL_INTRO);
     this.el.screenPause?.classList.toggle('hidden', state !== GAME_STATES.PAUSED);
-    this.el.screenNightClear?.classList.toggle('hidden', state !== GAME_STATES.NIGHT_COMPLETE);
-    this.el.screenGameOver?.classList.toggle(
-      'hidden',
-      state !== GAME_STATES.GAME_OVER && state !== GAME_STATES.VICTORY
-    );
+    this.el.screenNightClear?.classList.toggle('hidden', state !== GAME_STATES.VICTORY);
+    this.el.screenGameOver?.classList.toggle('hidden', state !== GAME_STATES.GAME_OVER);
+    this.el.screenFinalComplete?.classList.toggle('hidden', state !== GAME_STATES.FINAL_COMPLETE);
 
     if (state === GAME_STATES.MENU) {
       this.showMenuPanel('home');
@@ -342,52 +383,88 @@ export class HUDManager {
       this._renderLevelSelection(level);
     }
 
-    if (state === GAME_STATES.NIGHT_COMPLETE) {
+    if (state === GAME_STATES.LEVEL_SELECT) {
+      this.showMenuPanel('levels');
+      this._syncSelectedNightText(level);
+      this._renderLevelSelection(level);
+    }
+
+    if (state === GAME_STATES.LEVEL_INTRO) {
       const cfg = level.getCurrentConfig();
-      if (this.el.nightClearTitle) {
-        this.el.nightClearTitle.textContent = `NIGHT ${cfg.night} SURVIVED`;
+      if (this.el.introBadge) {
+        this.el.introBadge.textContent =
+          `LEVEL ${cfg.night} / ${LEVELS.length} • ${(cfg.difficulty || 'Normal').toUpperCase()}`;
       }
-      if (this.el.nightClearSummary) {
-        const unlockMsg = payload?.newlyUnlockedNight
-          ? ` • Night ${payload.newlyUnlockedNight} Unlocked!`
-          : '';
-        this.el.nightClearSummary.textContent =
-          `${cfg.title} cleared${unlockMsg} • Camp Wall: ${Math.round(camp.integrity)}% • ` +
-          `Eliminated: ${level.nightKills} • Score: ${level.score}`;
+      if (this.el.introTitle) this.el.introTitle.textContent = cfg.title.toUpperCase();
+      if (this.el.introDescription) this.el.introDescription.textContent = cfg.description || '';
+      if (this.el.introObjective) {
+        this.el.introObjective.textContent = cfg.objective || cfg.description || '';
+      }
+      if (this.el.introTags) {
+        this.el.introTags.innerHTML = '';
+        const tags = [
+          `${cfg.duration}s Watch`,
+          cfg.twoStep ? '2-Step Tutorial' : null,
+          cfg.hasMovingHazards ? 'Moving Mist Hazards' : null,
+          cfg.powerOutage ? 'Power Blackouts' : null,
+          cfg.hauntedFog ? 'Haunted Fog' : null,
+          cfg.stormNight ? 'Storm & Falling Branches' : null,
+          cfg.hasBoss ? '4-Stage Boss Battle' : null,
+        ].filter(Boolean);
+        for (const t of tags) {
+          const span = document.createElement('span');
+          span.className = 'intro-tag';
+          span.textContent = t;
+          this.el.introTags.appendChild(span);
+        }
       }
     }
 
     if (state === GAME_STATES.VICTORY) {
-      if (this.el.gameOverBadge) {
-        this.el.gameOverBadge.textContent = 'SECTOR G0153 SECURED';
-        this.el.gameOverBadge.className = 'badge success';
+      const cfg = level.getCurrentConfig();
+      const unlockMsg = payload?.newlyUnlockedNight
+        ? `Night ${payload.newlyUnlockedNight} unlocked!`
+        : 'Next level ready.';
+      if (this.el.nightClearTitle) {
+        this.el.nightClearTitle.textContent = `LEVEL ${cfg.night} — ${cfg.title.toUpperCase()}`;
       }
-      if (this.el.gameOverTitle) {
-        this.el.gameOverTitle.textContent = 'ALL NIGHTS SURVIVED';
+      if (this.el.nightClearSummary) {
+        this.el.nightClearSummary.textContent =
+          `${unlockMsg} Camp Wall: ${Math.round(camp.integrity)}% • Hostiles Eliminated: ${level.nightKills}`;
       }
-      if (this.el.gameOverSummary) {
-        this.el.gameOverSummary.textContent =
-          `Final Score: ${level.score} • Best: ${level.highScore} • ` +
-          `Total Kills: ${level.totalKills} • Supplies: ${supply.totalCollected}`;
+      if (this.el.vicLevel) this.el.vicLevel.textContent = `Level ${cfg.night}`;
+      if (this.el.vicScore) this.el.vicScore.textContent = String(level.score);
+      if (this.el.vicTime) this.el.vicTime.textContent = level.getSurvivalTimeFormatted();
+    }
+
+    if (state === GAME_STATES.FINAL_COMPLETE) {
+      if (this.el.finalSummary) {
+        this.el.finalSummary.textContent =
+          `All ${LEVELS.length} nights survived • Total Kills: ${level.totalKills} • Supplies Collected: ${supply.totalCollected}`;
       }
+      if (this.el.finalScore) this.el.finalScore.textContent = String(level.score);
+      if (this.el.finalBest) this.el.finalBest.textContent = String(level.highScore);
+      if (this.el.finalTime) this.el.finalTime.textContent = level.getSurvivalTimeFormatted();
     } else if (state === GAME_STATES.GAME_OVER) {
-      const reason = camp.isDestroyed()
+      const reason = payload?.reason || (camp.isDestroyed()
         ? 'The camp barricade fell to the dark.'
         : player.isDead()
           ? 'The watchman fell on duty.'
-          : 'Watch lost.';
+          : 'Watch lost.');
       if (this.el.gameOverBadge) {
         this.el.gameOverBadge.textContent = 'OUTPOST LOST';
         this.el.gameOverBadge.className = 'badge danger';
       }
       if (this.el.gameOverTitle) {
-        this.el.gameOverTitle.textContent = 'OVERRUN IN THE DARK';
+        this.el.gameOverTitle.textContent = 'GAME OVER';
       }
       if (this.el.gameOverSummary) {
         this.el.gameOverSummary.textContent =
-          `${reason} Reached Night ${level.getNightNumber()} • Score: ${level.score} • ` +
-          `Supplies: ${supply.totalCollected} • Best: ${level.highScore}`;
+          `${reason} Failed on Level ${level.getNightNumber()} (${level.getCurrentConfig().title}).`;
       }
+      if (this.el.goScore) this.el.goScore.textContent = String(level.score);
+      if (this.el.goBest) this.el.goBest.textContent = String(level.highScore);
+      if (this.el.goTime) this.el.goTime.textContent = level.getSurvivalTimeFormatted();
     }
   }
 

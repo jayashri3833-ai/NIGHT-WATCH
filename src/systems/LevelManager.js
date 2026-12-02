@@ -157,6 +157,7 @@ export class LevelManager {
   startCurrentNight() {
     const cfg = this.getCurrentConfig();
     this.nightElapsed = 0;
+    this.survivalTime = 0;
     this.nightKills = 0;
     this.nightScore = 0;
     this.spawnTimer = cfg.twoStep ? 0.8 : 1.0;
@@ -369,6 +370,7 @@ export class LevelManager {
     if (this.phase !== 'DEFENCE') return { waveStarted: null };
     const cfg = this.getCurrentConfig();
     this.nightElapsed = Math.min(cfg.duration, this.nightElapsed + dt);
+    this.survivalTime += dt;
 
     let waveStarted = null;
     if (cfg.waves && this.currentWaveIndex + 1 < cfg.waves.length) {
@@ -400,6 +402,13 @@ export class LevelManager {
   getRemainingSeconds() {
     const cfg = this.getCurrentConfig();
     return Math.max(0, Math.ceil(cfg.duration - this.nightElapsed));
+  }
+
+  getSurvivalTimeFormatted() {
+    const total = Math.max(0, Math.round(this.survivalTime || this.nightElapsed));
+    const mins = String(Math.floor(total / 60)).padStart(2, '0');
+    const secs = String(total % 60).padStart(2, '0');
+    return `${mins}:${secs}`;
   }
 
   getDawnProgress() {

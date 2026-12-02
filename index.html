@@ -267,10 +267,28 @@
         </div>
       </div>
 
+      <div id="screen-level-intro" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div id="intro-badge" class="badge">LEVEL 1 / 6 • EASY</div>
+          <h2 id="intro-title">FIRST NIGHT</h2>
+          <p id="intro-description" class="subtitle"></p>
+          <div class="intro-brief-box">
+            <span class="intro-brief-label">OBJECTIVE</span>
+            <strong id="intro-objective"></strong>
+            <div id="intro-tags" class="intro-tags"></div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-begin-level" class="btn-primary" type="button">BEGIN WATCH</button>
+            <button id="btn-intro-back" class="btn-secondary" type="button">LEVEL SELECT</button>
+          </div>
+        </div>
+      </div>
+
       <div id="screen-pause" class="modal-overlay hidden">
         <div class="modal-card compact">
           <div class="badge">WATCH SUSPENDED</div>
           <h2>PAUSED</h2>
+          <p class="subtitle compact-sub">All timers and threats are paused.</p>
           <div class="modal-actions">
             <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
             <button id="btn-restart-pause" class="btn-secondary" type="button">RESTART</button>
@@ -281,23 +299,53 @@
 
       <div id="screen-night-clear" class="modal-overlay hidden">
         <div class="modal-card compact">
-          <div class="badge success">DAWN BREAKS</div>
-          <h2 id="night-clear-title">NIGHT 1 SURVIVED</h2>
-          <p id="night-clear-summary" class="subtitle"></p>
+          <div class="badge success">LEVEL VICTORY</div>
+          <h2 id="night-clear-title">LEVEL 1 COMPLETED</h2>
+          <p id="night-clear-summary" class="subtitle compact-sub"></p>
+          <div class="state-stats-grid">
+            <div class="state-stat"><span>COMPLETED</span><strong id="vic-level">Level 1</strong></div>
+            <div class="state-stat"><span>SCORE</span><strong id="vic-score">0</strong></div>
+            <div class="state-stat"><span>SURVIVAL TIME</span><strong id="vic-time">00:45</strong></div>
+          </div>
           <div class="modal-actions">
-            <button id="btn-next-night" class="btn-primary" type="button">CONTINUE TO NEXT NIGHT</button>
+            <button id="btn-next-night" class="btn-primary" type="button">NEXT LEVEL</button>
+            <button id="btn-victory-menu" class="btn-secondary" type="button">MAIN MENU</button>
           </div>
         </div>
       </div>
 
       <div id="screen-gameover" class="modal-overlay hidden">
         <div class="modal-card compact">
-          <div id="gameover-badge" class="badge danger">OUTPOST LOST</div>
+          <div id="gameover-badge" class="badge danger">GAME OVER</div>
           <h2 id="gameover-title">OVERRUN IN THE DARK</h2>
-          <p id="gameover-summary" class="subtitle"></p>
+          <p id="gameover-summary" class="subtitle compact-sub"></p>
+          <div class="state-stats-grid">
+            <div class="state-stat"><span>FINAL SCORE</span><strong id="go-score">0</strong></div>
+            <div class="state-stat"><span>BEST SCORE</span><strong id="go-best">0</strong></div>
+            <div class="state-stat"><span>SURVIVED</span><strong id="go-time">00:00</strong></div>
+          </div>
           <div class="modal-actions">
-            <button id="btn-retry" class="btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-retry" class="btn-primary" type="button">RETRY</button>
             <button id="btn-gameover-menu" class="btn-secondary" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screen-final-complete" class="modal-overlay hidden">
+        <div class="modal-card compact">
+          <div class="badge success">OUTPOST G0153 SECURED • FINAL COMPLETION</div>
+          <h2>DAWN OF SURVIVAL</h2>
+          <p id="final-summary" class="subtitle compact-sub">
+            All six nights survived. The Elder Nightfiend has fallen and the camp stands until sunrise.
+          </p>
+          <div class="state-stats-grid">
+            <div class="state-stat"><span>FINAL SCORE</span><strong id="final-score">0</strong></div>
+            <div class="state-stat"><span>BEST SCORE</span><strong id="final-best">0</strong></div>
+            <div class="state-stat"><span>SURVIVAL TIME</span><strong id="final-time">00:00</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-final-replay" class="btn-primary" type="button">REPLAY FINAL WATCH</button>
+            <button id="btn-final-menu" class="btn-secondary" type="button">MAIN MENU</button>
           </div>
         </div>
       </div>
