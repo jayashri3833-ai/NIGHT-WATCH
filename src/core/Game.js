@@ -44,19 +44,23 @@ export class Game {
     // Presentation modules
     this.renderer = new Renderer(canvas);
     this.hud = new HUDManager({
-      onStart: () => this.startNewGame(),
+      onStart: (nightIndex) => this.startNewGame(nightIndex),
       onResume: () => this.state.transitionTo(GAME_STATES.PLAYING),
-      onRestart: () => this.startNewGame(),
+      onRestart: () => this.startNewGame(this.level.selectedNightIndex),
       onReturnMenu: () => this.returnToMenu(),
       onNextNight: () => this.startNextNight(),
       onToggleMute: () => this.toggleMute(),
+      onSetVolume: (volume) => this.setVolume(volume),
+      onTestSound: () => this.testSound(),
+      onSelectNight: (nightIndex) => this.selectNight(nightIndex),
+      onUiClick: () => this.audio.playUiClick(),
     });
 
     this.state.onChange((nextState) => {
       this.hud.syncStateScreen(nextState, this.getSnapshot());
     });
 
-    this.hud.syncMuteButton(this.audio.muted);
+    this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
     this.hud.syncStateScreen(this.state.current, this.getSnapshot());
   }
 
@@ -71,6 +75,9 @@ export class Game {
 
       if (this.state.is(GAME_STATES.PLAYING)) {
         this.update(dt);
+      } else if (this.state.is(GAME_STATES.MENU)) {
+        // Keep the watchfire gently flickering behind the main menu backdrop.
+        this.camp.flickerPhase += dt * 5.5;
       }
 
       this.hud.updateToast(dt);
@@ -95,6 +102,10 @@ export class Game {
     if (this.input.wasKeyPressed('KeyM')) {
       this.toggleMute();
     }
+    if (this.input.wasKeyPressed('Escape') && this.state.is(GAME_STATES.MENU)) {
+      this.hud.closeMenuSubpanel();
+      return;
+    }
     if (this.input.wasKeyPressed('KeyP') || this.input.wasKeyPressed('Escape')) {
       this.state.togglePause();
     }
@@ -102,22 +113,38 @@ export class Game {
 
   toggleMute() {
     const muted = this.audio.toggleMute();
-    this.hud.syncMuteButton(muted);
+    this.hud.syncAudioControls(muted, this.audio.volume);
   }
 
-  startNewGame() {
+  setVolume(volume) {
+    const nextVolume = this.audio.setVolume(volume);
+    this.hud.syncAudioControls(this.audio.muted, nextVolume);
+  }
+
+  testSound() {
     this.audio.unlock();
+    this.audio.playPickup();
+  }
+
+  selectNight(nightIndex) {
+    this.level.setSelectedNight(nightIndex);
+  }
+
+  startNewGame(nightIndex = this.level.selectedNightIndex) {
+    this.audio.unlock();
+    this.level.setSelectedNight(nightIndex);
     this.camp.reset();
     this.lighting.reset();
     this.supply.reset();
     this.player.reset();
     this.enemyController.reset();
-    this.level.reset();
+    this.level.reset(this.level.selectedNightIndex);
     this.projectiles = [];
     this.particles = [];
 
+    const cfg = this.level.getCurrentConfig();
     this.state.transitionTo(GAME_STATES.PLAYING);
-    this.hud.showToast(`Night 1: ${this.level.getCurrentConfig().title}`);
+    this.hud.showToast(`Night ${cfg.night}: ${cfg.title}`);
   }
 
   startNextNight() {
@@ -190,6 +217,7 @@ export class Game {
 
     if (this.level.isNightComplete()) {
       this.audio.playNightClear();
+      this.level.markNightCleared();
       this.level.addScore(100 * this.level.getNightNumber());
       if (this.level.isFinalNight()) {
         this.state.transitionTo(GAME_STATES.VICTORY);

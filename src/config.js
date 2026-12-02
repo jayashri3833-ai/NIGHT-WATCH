@@ -16,6 +16,8 @@ export const GAME_STATES = Object.freeze({
 export const STORAGE_KEYS = Object.freeze({
   HIGH_SCORE: 'nightwatch_g0153_highscore',
   MUTED: 'nightwatch_g0153_muted',
+  VOLUME: 'nightwatch_g0153_volume',
+  MAX_CLEARED_NIGHT: 'nightwatch_g0153_max_cleared_night',
 });
 
 export const PLAYER_CONFIG = Object.freeze({

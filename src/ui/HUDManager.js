@@ -1,13 +1,14 @@
-import { GAME_STATES } from '../config.js';
+import { GAME_STATES, LEVELS } from '../config.js';
 
 /**
- * Manages DOM-based HUD bars, screen overlays (Menu, Pause, Night Clear, Game Over),
- * toast alerts, and UI button actions separated from simulation logic.
+ * Manages DOM-based HUD bars, main menu sub-panels (Home, How to Play, Level Selection,
+ * Sound Settings, Credits), screen overlays, toast alerts, and UI button actions.
  */
 export class HUDManager {
   constructor(handlers) {
     this.handlers = handlers;
     this.toastTimer = 0;
+    this.activeMenuPanel = 'home';
 
     this.el = {
       hud: document.getElementById('hud-overlay'),
@@ -15,6 +16,14 @@ export class HUDManager {
       screenPause: document.getElementById('screen-pause'),
       screenNightClear: document.getElementById('screen-night-clear'),
       screenGameOver: document.getElementById('screen-gameover'),
+
+      menuPanels: {
+        home: document.getElementById('menu-panel-home'),
+        howto: document.getElementById('menu-panel-howto'),
+        levels: document.getElementById('menu-panel-levels'),
+        sound: document.getElementById('menu-panel-sound'),
+        credits: document.getElementById('menu-panel-credits'),
+      },
 
       barHp: document.getElementById('bar-hp'),
       valHp: document.getElementById('val-hp'),
@@ -41,6 +50,11 @@ export class HUDManager {
 
       toast: document.getElementById('hud-toast'),
       menuHighScore: document.getElementById('menu-highscore'),
+      menuSelectedNight: document.getElementById('menu-selected-night'),
+      levelSelectList: document.getElementById('level-select-list'),
+      sliderVolume: document.getElementById('slider-volume'),
+      valVolumePct: document.getElementById('val-volume-pct'),
+
       nightClearTitle: document.getElementById('night-clear-title'),
       nightClearSummary: document.getElementById('night-clear-summary'),
       gameOverBadge: document.getElementById('gameover-badge'),
@@ -48,6 +62,16 @@ export class HUDManager {
       gameOverSummary: document.getElementById('gameover-summary'),
 
       btnStart: document.getElementById('btn-start'),
+      btnOpenHowto: document.getElementById('btn-open-howto'),
+      btnOpenLevels: document.getElementById('btn-open-levels'),
+      btnOpenSound: document.getElementById('btn-open-sound'),
+      btnOpenCredits: document.getElementById('btn-open-credits'),
+      btnHowtoBack: document.getElementById('btn-howto-back'),
+      btnLevelsBack: document.getElementById('btn-levels-back'),
+      btnSoundBack: document.getElementById('btn-sound-back'),
+      btnCreditsBack: document.getElementById('btn-credits-back'),
+      btnTestSound: document.getElementById('btn-test-sound'),
+
       btnMuteMenu: document.getElementById('btn-mute-menu'),
       btnMuteHud: document.getElementById('btn-mute-hud'),
       btnResume: document.getElementById('btn-resume'),
@@ -62,23 +86,142 @@ export class HUDManager {
   }
 
   _bindButtons() {
-    this.el.btnStart?.addEventListener('click', () => this.handlers.onStart());
-    this.el.btnResume?.addEventListener('click', () => this.handlers.onResume());
-    this.el.btnRestartPause?.addEventListener('click', () => this.handlers.onRestart());
-    this.el.btnQuitMenu?.addEventListener('click', () => this.handlers.onReturnMenu());
-    this.el.btnNextNight?.addEventListener('click', () => this.handlers.onNextNight());
-    this.el.btnRetry?.addEventListener('click', () => this.handlers.onRestart());
-    this.el.btnGameOverMenu?.addEventListener('click', () => this.handlers.onReturnMenu());
+    const click = (fn) => () => {
+      this.handlers.onUiClick?.();
+      fn();
+    };
+
+    this.el.btnStart?.addEventListener('click', click(() => this.handlers.onStart()));
+    this.el.btnOpenHowto?.addEventListener('click', click(() => this.showMenuPanel('howto')));
+    this.el.btnOpenLevels?.addEventListener('click', click(() => this.showMenuPanel('levels')));
+    this.el.btnOpenSound?.addEventListener('click', click(() => this.showMenuPanel('sound')));
+    this.el.btnOpenCredits?.addEventListener('click', click(() => this.showMenuPanel('credits')));
+
+    this.el.btnHowtoBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
+    this.el.btnLevelsBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
+    this.el.btnSoundBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
+    this.el.btnCreditsBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
+
+    this.el.btnTestSound?.addEventListener('click', () => this.handlers.onTestSound?.());
+    this.el.sliderVolume?.addEventListener('input', (e) => {
+      const pct = Number(e.target.value);
+      this.handlers.onSetVolume?.(pct / 100);
+    });
+
+    this.el.btnResume?.addEventListener('click', click(() => this.handlers.onResume()));
+    this.el.btnRestartPause?.addEventListener('click', click(() => this.handlers.onRestart()));
+    this.el.btnQuitMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
+    this.el.btnNextNight?.addEventListener('click', click(() => this.handlers.onNextNight()));
+    this.el.btnRetry?.addEventListener('click', click(() => this.handlers.onRestart()));
+    this.el.btnGameOverMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
     this.el.btnMuteMenu?.addEventListener('click', () => this.handlers.onToggleMute());
     this.el.btnMuteHud?.addEventListener('click', () => this.handlers.onToggleMute());
   }
 
-  syncMuteButton(isMuted) {
+  showMenuPanel(panelKey = 'home') {
+    this.activeMenuPanel = panelKey;
+    for (const [key, node] of Object.entries(this.el.menuPanels)) {
+      node?.classList.toggle('hidden', key !== panelKey);
+    }
+  }
+
+  closeMenuSubpanel() {
+    if (this.activeMenuPanel !== 'home') {
+      this.handlers.onUiClick?.();
+      this.showMenuPanel('home');
+    }
+  }
+
+  syncAudioControls(isMuted, volume = 0.8) {
     if (this.el.btnMuteMenu) {
       this.el.btnMuteMenu.textContent = isMuted ? 'AUDIO: OFF' : 'AUDIO: ON';
     }
     if (this.el.btnMuteHud) {
       this.el.btnMuteHud.textContent = isMuted ? '🔇' : '🔊';
+    }
+    const pct = Math.round(volume * 100);
+    if (this.el.sliderVolume) {
+      this.el.sliderVolume.value = String(pct);
+    }
+    if (this.el.valVolumePct) {
+      this.el.valVolumePct.textContent = isMuted ? `${pct}% (Muted)` : `${pct}%`;
+    }
+  }
+
+  _renderLevelSelection(level) {
+    const listEl = this.el.levelSelectList;
+    if (!listEl) return;
+
+    listEl.innerHTML = '';
+    LEVELS.forEach((cfg, index) => {
+      const isSelected = level.selectedNightIndex === index;
+      const isCleared = cfg.night <= level.maxClearedNight;
+
+      const card = document.createElement('div');
+      card.className = `level-card${isSelected ? ' selected' : ''}`;
+
+      const info = document.createElement('div');
+      info.className = 'level-info';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'level-title-row';
+
+      const title = document.createElement('strong');
+      title.textContent = `NIGHT ${cfg.night} — ${cfg.title}`;
+      titleRow.appendChild(title);
+
+      if (isCleared) {
+        const clearedTag = document.createElement('span');
+        clearedTag.className = 'level-tag cleared';
+        clearedTag.textContent = 'CLEARED';
+        titleRow.appendChild(clearedTag);
+      }
+
+      const meta = document.createElement('span');
+      meta.className = 'level-meta';
+      const threats = [
+        cfg.weights.stalker ? 'Stalkers' : null,
+        cfg.weights.crawler ? 'Crawlers' : null,
+        cfg.weights.brute ? 'Brutes' : null,
+      ]
+        .filter(Boolean)
+        .join(' • ');
+      meta.textContent = `${cfg.duration}s watch • Max ${cfg.maxConcurrent} hostiles • ${threats}`;
+
+      info.appendChild(titleRow);
+      info.appendChild(meta);
+
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = isSelected ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
+      playBtn.textContent = 'PLAY';
+      playBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.handlers.onUiClick?.();
+        this.handlers.onStart(index);
+      });
+
+      card.addEventListener('click', () => {
+        this.handlers.onUiClick?.();
+        this.handlers.onSelectNight?.(index);
+        this._syncSelectedNightText(level);
+        this._renderLevelSelection(level);
+      });
+
+      card.appendChild(info);
+      card.appendChild(playBtn);
+      listEl.appendChild(card);
+    });
+  }
+
+  _syncSelectedNightText(level) {
+    const cfg = LEVELS[level.selectedNightIndex] || LEVELS[0];
+    if (this.el.menuSelectedNight) {
+      this.el.menuSelectedNight.textContent = `SELECTED: NIGHT ${cfg.night} (${cfg.title.toUpperCase()})`;
+    }
+    if (this.el.btnStart) {
+      this.el.btnStart.textContent =
+        level.selectedNightIndex === 0 ? 'PLAY' : `PLAY NIGHT ${cfg.night}`;
     }
   }
 
@@ -112,8 +255,13 @@ export class HUDManager {
       state !== GAME_STATES.GAME_OVER && state !== GAME_STATES.VICTORY
     );
 
-    if (state === GAME_STATES.MENU && this.el.menuHighScore) {
-      this.el.menuHighScore.textContent = `BEST SCORE: ${level.highScore}`;
+    if (state === GAME_STATES.MENU) {
+      this.showMenuPanel('home');
+      if (this.el.menuHighScore) {
+        this.el.menuHighScore.textContent = `BEST SCORE: ${level.highScore}`;
+      }
+      this._syncSelectedNightText(level);
+      this._renderLevelSelection(level);
     }
 
     if (state === GAME_STATES.NIGHT_COMPLETE) {

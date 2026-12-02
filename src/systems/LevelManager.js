@@ -9,6 +9,8 @@ export class LevelManager {
   constructor() {
     this.obstacles = this._buildArenaObstacles();
     this.highScore = this._loadHighScore();
+    this.maxClearedNight = this._loadMaxClearedNight();
+    this.selectedNightIndex = 0;
     this.reset();
   }
 
@@ -28,6 +30,22 @@ export class LevelManager {
     }
   }
 
+  _loadMaxClearedNight() {
+    try {
+      return Number(localStorage.getItem(STORAGE_KEYS.MAX_CLEARED_NIGHT) || 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  _saveMaxClearedNight() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MAX_CLEARED_NIGHT, String(this.maxClearedNight));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
   _buildArenaObstacles() {
     // Symmetric clearing cover boulders/watch posts around the central camp
     const cx = CANVAS_WIDTH / 2;
@@ -42,13 +60,25 @@ export class LevelManager {
     ];
   }
 
-  reset() {
-    this.nightIndex = 0;
+  setSelectedNight(index) {
+    this.selectedNightIndex = clamp(index, 0, LEVELS.length - 1);
+  }
+
+  reset(startNightIndex = 0) {
+    this.nightIndex = clamp(startNightIndex, 0, LEVELS.length - 1);
     this.nightElapsed = 0;
     this.spawnTimer = 1.2;
     this.score = 0;
     this.totalKills = 0;
     this.nightKills = 0;
+  }
+
+  markNightCleared() {
+    const nightNum = this.getNightNumber();
+    if (nightNum > this.maxClearedNight) {
+      this.maxClearedNight = nightNum;
+      this._saveMaxClearedNight();
+    }
   }
 
   startCurrentNight() {

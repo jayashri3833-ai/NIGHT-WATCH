@@ -83,29 +83,157 @@
       </div>
 
       <!-- Menu / Modal Screens -->
-      <div id="screen-menu" class="modal-overlay">
-        <div class="modal-card">
-          <div class="badge">OUTPOST G0153 • SURVIVAL PROTOCOL</div>
-          <h1>NIGHT WATCH</h1>
-          <p class="subtitle">
-            Hold the perimeter until dawn. Keep the watchfire burning, manage your lantern fuel,
-            scavenge dropped supplies, and fend off what stalks the dark.
-          </p>
-          <div class="controls-grid">
-            <div><strong>WASD / Arrows</strong> — Move</div>
-            <div><strong>Mouse + LMB</strong> — Aim &amp; Fire</div>
-            <div><strong>RMB (Hold)</strong> — Focus High Beam</div>
-            <div><strong>F</strong> — Toggle Lantern</div>
-            <div><strong>Shift</strong> — Sprint</div>
-            <div><strong>E</strong> — Stoke Fire / Repair Camp</div>
-            <div><strong>H</strong> — Use Medkit</div>
-            <div><strong>P / Esc</strong> — Pause</div>
+      <div id="screen-menu" class="modal-overlay menu-backdrop">
+        <div class="forest-backdrop" aria-hidden="true">
+          <div class="moon-glow"></div>
+          <div class="stars-layer"></div>
+          <div class="mist-layer"></div>
+          <svg class="forest-silhouette forest-back" viewBox="0 0 1440 240" preserveAspectRatio="none">
+            <path d="M0,240 L0,165 L28,110 L52,158 L78,92 L106,154 L132,102 L162,162 L195,85 L228,155 L260,104 L292,164 L326,78 L360,152 L392,108 L424,164 L462,88 L496,156 L532,96 L568,162 L606,82 L642,158 L678,108 L716,166 L754,90 L790,158 L828,100 L864,164 L904,80 L942,156 L978,105 L1016,162 L1054,88 L1090,155 L1128,96 L1164,162 L1204,84 L1242,156 L1278,104 L1316,160 L1356,92 L1392,154 L1418,112 L1440,158 L1440,240 Z" />
+          </svg>
+          <svg class="forest-silhouette forest-front" viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path d="M0,200 L0,132 L22,76 L46,136 L74,56 L104,132 L134,82 L164,142 L196,64 L228,136 L258,92 L290,146 L332,68 L366,138 L404,96 L440,146 L480,62 L516,140 L556,88 L594,148 L636,72 L674,142 L714,98 L754,148 L796,64 L836,138 L874,90 L912,146 L954,60 L994,136 L1034,88 L1074,146 L1116,66 L1154,138 L1194,92 L1234,146 L1274,62 L1314,138 L1354,86 L1396,142 L1422,92 L1440,130 L1440,200 Z" />
+          </svg>
+          <div class="campfire-horizon-glow"></div>
+        </div>
+
+        <div class="modal-card menu-card">
+          <!-- Primary Main Menu View -->
+          <div id="menu-panel-home" class="menu-view">
+            <div class="badge">OUTPOST G0153 • SURVIVAL PROTOCOL</div>
+            <h1 class="game-title">NIGHT WATCH</h1>
+            <p class="menu-intro">
+              You are the last night guard protecting a remote forest camp. Strange creatures emerge
+              after sunset. Manage your light, collect supplies and protect your camp until sunrise.
+            </p>
+
+            <div class="menu-nav" role="navigation" aria-label="Main Menu">
+              <button id="btn-start" class="btn-primary btn-play" type="button">PLAY</button>
+              <div class="menu-nav-grid">
+                <button id="btn-open-howto" class="btn-secondary" type="button">HOW TO PLAY</button>
+                <button id="btn-open-levels" class="btn-secondary" type="button">LEVEL SELECTION</button>
+                <button id="btn-open-sound" class="btn-secondary" type="button">SOUND SETTINGS</button>
+                <button id="btn-open-credits" class="btn-secondary" type="button">CREDITS</button>
+              </div>
+            </div>
+
+            <div class="menu-footer">
+              <span id="menu-highscore" class="highscore-line">BEST SCORE: 0</span>
+              <span class="menu-meta-divider">•</span>
+              <span id="menu-selected-night" class="selected-night-line">STARTING AT NIGHT 1</span>
+            </div>
           </div>
-          <div class="modal-actions">
-            <button id="btn-start" class="btn-primary" type="button">BEGIN WATCH</button>
-            <button id="btn-mute-menu" class="btn-secondary" type="button">AUDIO: ON</button>
+
+          <!-- How to Play View -->
+          <div id="menu-panel-howto" class="menu-view hidden">
+            <div class="badge">FIELD MANUAL • OUTPOST G0153</div>
+            <h2>HOW TO PLAY</h2>
+            <p class="subtitle compact-sub">
+              Hold the clearing until the dawn timer reaches zero. Enemies slow down inside your
+              lantern beam—keep the watchfire stoked and scavenge dropped crates.
+            </p>
+
+            <div class="controls-grid">
+              <div><strong>WASD / Arrows</strong> — Move</div>
+              <div><strong>Mouse + LMB</strong> — Aim &amp; Fire</div>
+              <div><strong>RMB (Hold)</strong> — Focus High Beam</div>
+              <div><strong>F</strong> — Toggle Lantern</div>
+              <div><strong>Shift</strong> — Sprint</div>
+              <div><strong>E</strong> — Stoke Fire / Repair Camp</div>
+              <div><strong>H</strong> — Use Medkit</div>
+              <div><strong>P / Esc / M</strong> — Pause / Mute</div>
+            </div>
+
+            <div class="tips-grid">
+              <div class="tip-card">
+                <strong>CAMP &amp; FIRE</strong>
+                <span>Press <b>E</b> near the camp to repair barricades with Scrap or stoke the watchfire with Fuel.</span>
+              </div>
+              <div class="tip-card">
+                <strong>LIGHT &amp; SUPPLIES</strong>
+                <span>Switch off the lantern (<b>F</b>) to trickle-charge, and collect blue/amber/green drops before they fade.</span>
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btn-howto-back" class="btn-secondary" type="button">BACK TO MENU</button>
+            </div>
           </div>
-          <p id="menu-highscore" class="highscore-line">BEST SCORE: 0</p>
+
+          <!-- Level Selection View -->
+          <div id="menu-panel-levels" class="menu-view hidden">
+            <div class="badge">SECTOR G0153 • 5 NIGHTS TO SURVIVE</div>
+            <h2>LEVEL SELECTION</h2>
+            <p class="subtitle compact-sub">
+              Choose which watch shift to deploy into. Each night increases hostile intensity and duration.
+            </p>
+            <div id="level-select-list" class="level-list"></div>
+            <div class="modal-actions">
+              <button id="btn-levels-back" class="btn-secondary" type="button">BACK TO MENU</button>
+            </div>
+          </div>
+
+          <!-- Sound Settings View -->
+          <div id="menu-panel-sound" class="menu-view hidden">
+            <div class="badge">AUDIO CONFIGURATION</div>
+            <h2>SOUND SETTINGS</h2>
+            <p class="subtitle compact-sub">
+              Adjust synthesized Web Audio alerts, gunfire, and campfire cues. Settings save automatically.
+            </p>
+
+            <div class="settings-box">
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong>Master Audio</strong>
+                  <span>Enable or mute all game sound effects</span>
+                </div>
+                <button id="btn-mute-menu" class="btn-secondary" type="button">AUDIO: ON</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong>Master Volume</strong>
+                  <span id="val-volume-pct">80%</span>
+                </div>
+                <input id="slider-volume" class="volume-slider" type="range" min="0" max="100" value="80" aria-label="Master Volume" />
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btn-test-sound" class="btn-primary" type="button">TEST SOUND</button>
+              <button id="btn-sound-back" class="btn-secondary" type="button">BACK TO MENU</button>
+            </div>
+          </div>
+
+          <!-- Credits View -->
+          <div id="menu-panel-credits" class="menu-view hidden">
+            <div class="badge">PROJECT DOSSIER</div>
+            <h2>CREDITS</h2>
+            <div class="credits-box">
+              <div class="credit-item">
+                <span class="credit-role">TITLE</span>
+                <strong>NIGHT WATCH – G0153 Survival Game</strong>
+              </div>
+              <div class="credit-item">
+                <span class="credit-role">ENGINE &amp; RENDERING</span>
+                <strong>HTML5 2D Canvas • Dynamic Lighting Buffer</strong>
+              </div>
+              <div class="credit-item">
+                <span class="credit-role">AUDIO SYSTEM</span>
+                <strong>Procedural Web Audio API Synthesizer</strong>
+              </div>
+              <div class="credit-item">
+                <span class="credit-role">ARCHITECTURE</span>
+                <strong>Zero-Dependency Modular Vanilla JavaScript</strong>
+              </div>
+            </div>
+            <p class="subtitle compact-sub">
+              Thank you for keeping watch at Outpost G0153. Survive until sunrise.
+            </p>
+            <div class="modal-actions">
+              <button id="btn-credits-back" class="btn-secondary" type="button">BACK TO MENU</button>
+            </div>
+          </div>
         </div>
       </div>
 

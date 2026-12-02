@@ -14,6 +14,36 @@ export class Renderer {
     this.lightCanvas.width = CANVAS_WIDTH;
     this.lightCanvas.height = CANVAS_HEIGHT;
     this.lightCtx = this.lightCanvas.getContext('2d');
+
+    this.borderTrees = this._generateBorderTrees();
+    this.fireflies = this._generateFireflies(24);
+  }
+
+  _generateBorderTrees() {
+    const trees = [];
+    const step = 88;
+    for (let x = 28; x < CANVAS_WIDTH; x += step) {
+      trees.push({ x: x + ((x * 13) % 24) - 12, y: 18, r: 22 + (x % 11) });
+      trees.push({ x: x + ((x * 7) % 22) - 11, y: CANVAS_HEIGHT - 18, r: 24 + (x % 10) });
+    }
+    for (let y = 84; y < CANVAS_HEIGHT - 60; y += step) {
+      trees.push({ x: 18, y: y + ((y * 11) % 20) - 10, r: 22 + (y % 9) });
+      trees.push({ x: CANVAS_WIDTH - 18, y: y + ((y * 5) % 20) - 10, r: 23 + (y % 9) });
+    }
+    return trees;
+  }
+
+  _generateFireflies(count) {
+    const flies = [];
+    for (let i = 0; i < count; i++) {
+      flies.push({
+        x: ((i * 193) % (CANVAS_WIDTH - 120)) + 60,
+        y: ((i * 137) % (CANVAS_HEIGHT - 120)) + 60,
+        phase: i * 1.17,
+        speed: 0.7 + (i % 5) * 0.18,
+      });
+    }
+    return flies;
   }
 
   render(snapshot) {
@@ -28,7 +58,9 @@ export class Renderer {
     this._drawProjectiles(ctx, snapshot.projectiles);
     this._drawPlayer(ctx, snapshot.player, snapshot.lighting);
     this._drawParticles(ctx, snapshot.particles);
+    this._drawBorderForest(ctx);
     this._drawLightingLayer(ctx, snapshot);
+    this._drawFireflies(ctx, snapshot.camp.flickerPhase);
     this._drawEnemyEyeGlints(ctx, snapshot.enemies);
     this._drawReticle(ctx, snapshot.mouse, snapshot.lighting);
 
@@ -72,6 +104,35 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(camp.x, camp.y, 260, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  _drawBorderForest(ctx) {
+    ctx.save();
+    for (const tree of this.borderTrees) {
+      ctx.fillStyle = '#0a1914';
+      ctx.beginPath();
+      ctx.arc(tree.x, tree.y, tree.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22, 54, 39, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawFireflies(ctx, phase) {
+    ctx.save();
+    for (const fly of this.fireflies) {
+      const t = phase * 0.25 * fly.speed + fly.phase;
+      const fx = fly.x + Math.sin(t) * 14;
+      const fy = fly.y + Math.cos(t * 0.85) * 10;
+      const alpha = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(t * 2.1));
+      ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawCamp(ctx, camp) {

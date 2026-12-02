@@ -7,6 +7,7 @@ export class AudioManager {
   constructor() {
     this.ctx = null;
     this.muted = this._loadMutedState();
+    this.volume = this._loadVolume();
   }
 
   _loadMutedState() {
@@ -20,6 +21,25 @@ export class AudioManager {
   _saveMutedState() {
     try {
       localStorage.setItem(STORAGE_KEYS.MUTED, String(this.muted));
+    } catch {
+      // Ignore storage failures in restricted browser environments.
+    }
+  }
+
+  _loadVolume() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.VOLUME);
+      if (raw === null) return 0.8;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 0.8;
+    } catch {
+      return 0.8;
+    }
+  }
+
+  _saveVolume() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.VOLUME, String(this.volume));
     } catch {
       // Ignore storage failures in restricted browser environments.
     }
@@ -43,11 +63,19 @@ export class AudioManager {
     return this.muted;
   }
 
+  setVolume(value) {
+    const clamped = Math.min(1, Math.max(0, Number(value) || 0));
+    this.volume = clamped;
+    this._saveVolume();
+    return this.volume;
+  }
+
   _playTone({ type = 'sine', freqStart = 440, freqEnd = 220, duration = 0.12, gain = 0.15 }) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0.001) return;
     this.unlock();
     if (!this.ctx) return;
 
+    const scaledGain = Math.max(0.001, gain * this.volume);
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
@@ -56,7 +84,7 @@ export class AudioManager {
     osc.frequency.setValueAtTime(freqStart, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(25, freqEnd), now + duration);
 
-    env.gain.setValueAtTime(gain, now);
+    env.gain.setValueAtTime(scaledGain, now);
     env.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(env);
@@ -64,6 +92,10 @@ export class AudioManager {
 
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  playUiClick() {
+    this._playTone({ type: 'triangle', freqStart: 540, freqEnd: 380, duration: 0.055, gain: 0.08 });
   }
 
   playShoot() {
