@@ -68,17 +68,29 @@ export class CampManager {
     const needFire = this.fireLevel < this.maxFireLevel - 6;
 
     if (needRepair && supplyManager.canAfford('scrap', CAMP_CONFIG.repairScrapCost)) {
+      const wasted = this.integrity >= this.maxIntegrity - 10;
       supplyManager.consume('scrap', CAMP_CONFIG.repairScrapCost);
       this.integrity = clamp(this.integrity + CAMP_CONFIG.repairIntegrityGain, 0, this.maxIntegrity);
       this.interactCooldown = CAMP_CONFIG.interactCooldown;
-      return { performed: true, action: 'repair', message: 'Camp barricade reinforced (+HP)' };
+      return {
+        performed: true,
+        wasted,
+        action: 'repair',
+        message: wasted ? 'Barricade topped up (minor repair)' : 'Camp barricade reinforced (+HP)',
+      };
     }
 
     if (needFire && supplyManager.canAfford('fuel', CAMP_CONFIG.stokeFuelCost)) {
+      const wasted = this.fireLevel >= this.maxFireLevel - 12;
       supplyManager.consume('fuel', CAMP_CONFIG.stokeFuelCost);
       this.fireLevel = clamp(this.fireLevel + CAMP_CONFIG.stokeFireGain, 0, this.maxFireLevel);
       this.interactCooldown = CAMP_CONFIG.interactCooldown;
-      return { performed: true, action: 'stoke', message: 'Watchfire stoked (+Light)' };
+      return {
+        performed: true,
+        wasted,
+        action: 'stoke',
+        message: wasted ? 'Watchfire stoked near full (inefficient)' : 'Watchfire stoked (+Light)',
+      };
     }
 
     if (!needRepair && !needFire) {

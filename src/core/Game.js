@@ -1,4 +1,4 @@
-import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG, STORM_CONFIG, SUPPLY_CONFIG } from '../config.js';
+import { GAME_STATES, LANTERN_CONFIG, PLAYER_CONFIG, SCORING_CONFIG, STORM_CONFIG, SUPPLY_CONFIG } from '../config.js';
 import { AudioManager } from './AudioManager.js';
 import { GameStateManager } from './GameStateManager.js';
 import { InputManager } from './InputManager.js';
@@ -204,6 +204,7 @@ export class Game {
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
+    this.idleFocusWasteTimer = 0;
     this.failureReason = '';
 
     this.hud.update(this.getSnapshot());
@@ -250,6 +251,7 @@ export class Game {
     this.restorePromptShown = false;
     this.killPromptShown = false;
     this.bossPromptShown = false;
+    this.idleFocusWasteTimer = 0;
     this.failureReason = '';
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
@@ -285,7 +287,11 @@ export class Game {
     const levelEvents = this.level.update(dt);
     if (levelEvents?.waveStarted) {
       this.audio.playOutageWarning();
-      this.hud.showToast(`Wave ${levelEvents.waveStarted.wave} approaching!`);
+      this.hud.showToast(
+        `Wave ${levelEvents.waveStarted.wave} approaching! (+${levelEvents.waveBonusAwarded} Wave Bonus)`
+      );
+    } else if (levelEvents?.waveBonusAwarded > 0) {
+      this._spawnFloatingText(this.camp.x, this.camp.y - 54, `+${levelEvents.waveBonusAwarded} Wave Survived`, '#38bdf8');
     }
     this.camp.update(dt, isDefence, cfg.stormNight ? STORM_CONFIG.campFireDrainMult : 1);
     const outageEvents = this.lighting.update(
@@ -333,6 +339,22 @@ export class Game {
     // 4. Enemy controller & Boss patterns
     const bossEvents = this.enemyController.update(dt, this.level, this.player, this.camp, this.lighting);
     this._processBossEvents(bossEvents);
+
+    // Penalize holding high-drain focus beam on empty air with no enemies illuminated
+    if (isDefence && this.lighting.isOn && this.lighting.isFocused && !this.lighting.isBlackout()) {
+      const anyLitInCone = this.enemyController.enemies.some((e) => e.inLanternBeam);
+      if (anyLitInCone) {
+        this.idleFocusWasteTimer = 0;
+      } else {
+        this.idleFocusWasteTimer += dt;
+        if (this.idleFocusWasteTimer >= 2.0) {
+          this.idleFocusWasteTimer -= 2.0;
+          this.level.recordResourceWaste(SCORING_CONFIG.wastedFocusPenalty);
+        }
+      }
+    } else {
+      this.idleFocusWasteTimer = 0;
+    }
 
     // 5. Collision resolution
     const collisionEvents = this.collision.resolveFrame({
@@ -387,10 +409,13 @@ export class Game {
       }
 
       this.audio.playNightClear();
-      const nightBonus = 100 * this.level.getNightNumber();
-      const campBonus = Math.round(this.camp.integrity * 0.5);
-      this.level.addScore(nightBonus + campBonus);
-      const clearResult = this.level.markNightCleared();
+      const scoreSummary = this.level.finalizeNightScore({
+        camp: this.camp,
+        player: this.player,
+        lighting: this.lighting,
+        supply: this.supply,
+      });
+      const clearResult = this.level.markNightCleared(scoreSummary.stars);
       this.hud.update(this.getSnapshot());
       if (this.level.isFinalNight()) {
         this.state.transitionTo(GAME_STATES.FINAL_COMPLETE, clearResult);
@@ -437,6 +462,7 @@ export class Game {
       ) {
         const applied = this.player.takeDamage(STORM_CONFIG.branchDamage);
         if (applied) {
+          this.level.recordPlayerDamage(STORM_CONFIG.branchDamage);
           this.failureReason = 'The watchman was struck down by a falling storm branch.';
           this.audio.playPlayerHurt();
           this._spawnBurst(this.player.x, this.player.y, '#ef4444', 9, 130);
@@ -473,12 +499,23 @@ export class Game {
       this.audio.playBossDarkness();
       this.hud.showToast('Boss Darkness Veil! Rely on your lantern!');
     }
+    for (const repelled of events.repelledEnemies || []) {
+      const pts = this.level.recordRepel(repelled);
+      if (pts > 0) {
+        this._spawnFloatingText(repelled.x, repelled.y - 16, `+${pts} REPEL`, '#fde047');
+      }
+    }
   }
 
   _processPlayerEvents(events) {
     for (const proj of events.projectiles) {
       this.projectiles.push(proj);
+      this.level.recordShotFired();
       this._spawnBurst(proj.x, proj.y, '#fef08a', 4, 90);
+    }
+
+    if (events.wasteCount > 0) {
+      this.level.recordResourceWaste(events.wasteCount * SCORING_CONFIG.overuseSupplyPenalty);
     }
 
     for (const sound of events.sounds) {
@@ -488,13 +525,12 @@ export class Game {
       else if (sound === 'pickup') this.audio.playPickup();
       else if (sound === 'campAction') {
         this.audio.playCampAction();
-        this.level.addScore(15);
         this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fbbf24', 10, 110);
       }
     }
 
     for (const drop of events.pickups || []) {
-      this.level.addScore(10);
+      this.level.recordSupplyPickup();
       this._spawnBurst(drop.x, drop.y, drop.color, 12, 130);
       this.hud.flashSupply(drop.type);
 
@@ -522,14 +558,23 @@ export class Game {
 
   _processCollisionEvents(events) {
     for (const hit of events.hits) {
+      if (hit.hitEnemy) {
+        this.level.recordShotHit();
+      }
       this.audio.playEnemyHit();
       this._spawnBurst(hit.x, hit.y, hit.color, 5, 115);
     }
 
+    for (let m = 0; m < (events.missedShots || 0); m++) {
+      this.level.recordMissedShot();
+    }
+
+    const allowKillScore = !(this.level.isNightComplete() && !this.lighting.isLanternRestored());
+
     for (const enemy of events.kills) {
       if (enemy.isBoss) {
         this.audio.playBossDefeat();
-        this.level.recordKill(enemy);
+        this.level.recordKill(enemy, { allowScore: true });
         this._spawnBurst(enemy.x, enemy.y, '#dc2626', 24, 210);
         this._spawnBurst(enemy.x, enemy.y, '#fbbf24', 18, 175);
         this.supply.spawnDropAt(enemy.x - 16, enemy.y, 'fuel');
@@ -539,7 +584,7 @@ export class Game {
         this.hud.showToast(`ELDER NIGHTFIEND DEFEATED! Hold the Final Surge until sunrise!`);
       } else {
         this.audio.playEnemyKill();
-        this.level.recordKill(enemy);
+        this.level.recordKill(enemy, { allowScore: allowKillScore });
         this._spawnBurst(enemy.x, enemy.y, enemy.color, 12, 145);
 
         // Limited chance for slain hostile to drop supplies within active drop cap
@@ -550,6 +595,9 @@ export class Game {
     }
 
     if (events.playerDamaged) {
+      if (events.playerDamageAmount > 0) {
+        this.level.recordPlayerDamage(events.playerDamageAmount);
+      }
       this.failureReason = this.enemyController.boss
         ? 'The watchman fell to the Elder Nightfiend.'
         : 'The watchman was overwhelmed by forest creatures.';
@@ -558,6 +606,9 @@ export class Game {
     }
 
     if (events.hazardDamaged) {
+      if (events.hazardDamageAmount > 0) {
+        this.level.recordPlayerDamage(events.hazardDamageAmount);
+      }
       this.failureReason = 'The watchman succumbed to the Freezing Mist hazard.';
       this.audio.playPlayerHurt();
       this._spawnBurst(this.player.x, this.player.y, '#38bdf8', 7, 110);
@@ -565,6 +616,9 @@ export class Game {
     }
 
     if (events.campDamaged) {
+      if (events.campDamageAmount > 0) {
+        this.level.recordCampDamage(events.campDamageAmount);
+      }
       this.audio.playCampHit();
       this._spawnBurst(this.camp.x, this.camp.y, '#f97316', 6, 95);
     }

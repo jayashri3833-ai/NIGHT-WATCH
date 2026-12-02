@@ -143,10 +143,14 @@ export class CollisionSystem {
     const events = {
       hits: [],
       kills: [],
+      missedShots: 0,
       bossDefeated: false,
       playerDamaged: false,
+      playerDamageAmount: 0,
       campDamaged: false,
+      campDamageAmount: 0,
       hazardDamaged: false,
+      hazardDamageAmount: 0,
     };
 
     const enemies = enemyController.enemies;
@@ -202,12 +206,14 @@ export class CollisionSystem {
         proj.y > CANVAS_HEIGHT ||
         proj.traveled >= proj.maxRange
       ) {
+        events.missedShots += 1;
         projectiles.splice(pIdx, 1);
         continue;
       }
 
       if (camp.tent && this.circleIntersectsBox(proj.x, proj.y, proj.radius, camp.tent)) {
         events.hits.push({ x: proj.x, y: proj.y, color: '#d6d3d1' });
+        events.missedShots += 1;
         projectiles.splice(pIdx, 1);
         continue;
       }
@@ -219,6 +225,7 @@ export class CollisionSystem {
             : this.circleIntersects(proj.x, proj.y, proj.radius, obs.x, obs.y, obs.radius);
         if (hitObs) {
           events.hits.push({ x: proj.x, y: proj.y, color: '#cbd5e1' });
+          events.missedShots += 1;
           projectiles.splice(pIdx, 1);
           removed = true;
           break;
@@ -247,6 +254,7 @@ export class CollisionSystem {
             x: proj.x,
             y: proj.y,
             color: damageMult > 1 ? '#fef08a' : enemy.color,
+            hitEnemy: true,
           });
           if (outcome?.killed) {
             events.kills.push(outcome.enemy);
@@ -277,6 +285,7 @@ export class CollisionSystem {
           enemy.attackTimer = enemy.attackCooldown;
           enemy.attackAnimTimer = 0.2;
           events.campDamaged = true;
+          events.campDamageAmount += strikeDamage;
           if (isBossCharging) {
             enemy.bossState = 'APPROACH';
             enemy.chargeTimer = 0;
@@ -294,6 +303,7 @@ export class CollisionSystem {
           enemy.attackAnimTimer = 0.2;
           if (applied) {
             events.playerDamaged = true;
+            events.playerDamageAmount += strikeDamage;
           }
           if (isBossCharging) {
             enemy.bossState = 'APPROACH';
@@ -320,6 +330,7 @@ export class CollisionSystem {
           hazardSystem.damageCooldown = HAZARD_CONFIG.damageCooldown;
           if (applied) {
             events.hazardDamaged = true;
+            events.hazardDamageAmount += HAZARD_CONFIG.damage;
           }
         }
       }

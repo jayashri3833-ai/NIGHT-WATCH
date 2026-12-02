@@ -43,6 +43,7 @@ export class PlayerController {
       pickups: [],
       sounds: [],
       toasts: [],
+      wasteCount: 0,
     };
 
     if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
@@ -135,6 +136,9 @@ export class PlayerController {
       const refuelResult = lighting.refuelFromSupply(supply);
       if (refuelResult.performed) {
         events.sounds.push('pickup');
+        if (refuelResult.wasted) {
+          events.wasteCount += 1;
+        }
       }
       if (refuelResult.message) {
         events.toasts.push(refuelResult.message);
@@ -145,10 +149,16 @@ export class PlayerController {
 
     // Use Medkit (H)
     if (input.wasKeyPressed('KeyH')) {
+      const missingHp = this.maxHp - this.hp;
       if (this.hp < this.maxHp && supply.consume('medkit', 1)) {
         this.hp = clamp(this.hp + PLAYER_CONFIG.medkitHeal, 0, this.maxHp);
         events.sounds.push('pickup');
-        events.toasts.push(`Medkit applied (+${PLAYER_CONFIG.medkitHeal} HP)`);
+        if (missingHp < 16) {
+          events.wasteCount += 1;
+          events.toasts.push('Medkit used at high health (inefficient)');
+        } else {
+          events.toasts.push(`Medkit applied (+${PLAYER_CONFIG.medkitHeal} HP)`);
+        }
       } else if (this.hp >= this.maxHp) {
         events.toasts.push('Health is already full');
       } else {
@@ -173,6 +183,9 @@ export class PlayerController {
         const result = camp.interact(supply);
         if (result.performed) {
           events.sounds.push('campAction');
+          if (result.wasted) {
+            events.wasteCount += 1;
+          }
         }
         if (result.message) {
           events.toasts.push(result.message);

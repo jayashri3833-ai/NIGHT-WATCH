@@ -112,18 +112,23 @@ export class LightingSystem {
 
   refuelFromSupply(supplyManager) {
     if (this.fuel >= this.maxFuel - 3) {
-      return { performed: false, message: 'Lantern energy is already full' };
+      return { performed: false, wasted: false, message: 'Lantern energy is already full' };
     }
+    const priorFuel = this.fuel;
     if (!supplyManager || !supplyManager.consume('fuel', 1)) {
-      return { performed: false, message: 'No batteries left to restore lantern' };
+      return { performed: false, wasted: false, message: 'No batteries left to restore lantern' };
     }
     this.fuel = clamp(this.fuel + LANTERN_CONFIG.refuelGainPerUnit, 0, this.maxFuel);
     if (!this.isOn && !this.isBlackout()) {
       this.isOn = true;
     }
+    const wasted = priorFuel >= 75;
     return {
       performed: true,
-      message: `Lantern restored (+${LANTERN_CONFIG.refuelGainPerUnit}% energy)`,
+      wasted,
+      message: wasted
+        ? 'Battery used at high charge (inefficient)'
+        : `Lantern restored (+${LANTERN_CONFIG.refuelGainPerUnit}% energy)`,
     };
   }
 

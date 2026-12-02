@@ -1,9 +1,9 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, LEVELS, STORAGE_KEYS } from '../config.js';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, LEVELS, SCORING_CONFIG, STORAGE_KEYS } from '../config.js';
 import { clamp } from '../utils/math.js';
 
 /**
- * Manages six-level progression (Night 1..6), unlock status, localStorage persistence,
- * spawn pacing, dawn timer, per-level & overall score tracking, and static obstacles.
+ * Manages six-level progression (Night 1..6), unlock status, star ratings,
+ * localStorage persistence, spawn pacing, dawn timer, balanced scoring, and obstacles.
  */
 export class LevelManager {
   constructor() {
@@ -12,6 +12,7 @@ export class LevelManager {
     this.unlockedNight = 1;
     this.completedNights = new Set();
     this.bestScores = {};
+    this.bestStars = {};
     this._loadProgression();
     this.maxClearedNight = this.completedNights.size
       ? Math.max(...this.completedNights)
@@ -69,10 +70,23 @@ export class LevelManager {
           this.bestScores[nightNum] = Math.max(0, Math.floor(scoreVal));
         }
       }
+
+      const starsObj = parsed?.bestStars && typeof parsed.bestStars === 'object'
+        ? parsed.bestStars
+        : {};
+      this.bestStars = {};
+      for (const [k, v] of Object.entries(starsObj)) {
+        const nightNum = Number(k);
+        const starsVal = Number(v);
+        if (Number.isInteger(nightNum) && nightNum >= 1 && nightNum <= LEVELS.length && Number.isFinite(starsVal)) {
+          this.bestStars[nightNum] = clamp(Math.floor(starsVal), 0, 3);
+        }
+      }
     } catch {
       this.unlockedNight = 1;
       this.completedNights = new Set();
       this.bestScores = {};
+      this.bestStars = {};
     }
   }
 
@@ -82,6 +96,7 @@ export class LevelManager {
         unlockedNight: this.unlockedNight,
         completedNights: Array.from(this.completedNights).sort((a, b) => a - b),
         bestScores: this.bestScores,
+        bestStars: this.bestStars,
       };
       localStorage.setItem(STORAGE_KEYS.PROGRESSION, JSON.stringify(payload));
       localStorage.setItem(STORAGE_KEYS.MAX_CLEARED_NIGHT, String(this.maxClearedNight));
@@ -94,6 +109,7 @@ export class LevelManager {
     this.unlockedNight = 1;
     this.completedNights = new Set();
     this.bestScores = {};
+    this.bestStars = {};
     this.maxClearedNight = 0;
     this.highScore = 0;
     this.selectedNightIndex = 0;
@@ -111,6 +127,10 @@ export class LevelManager {
 
   getBestScoreForNight(nightNumber) {
     return this.bestScores[nightNumber] || 0;
+  }
+
+  getBestStarsForNight(nightNumber) {
+    return this.bestStars[nightNumber] || 0;
   }
 
   getCompletedCount() {
@@ -150,16 +170,19 @@ export class LevelManager {
     const unlockedCap = clamp(this.unlockedNight - 1, 0, LEVELS.length - 1);
     this.nightIndex = Math.min(safeIndex, unlockedCap);
     this.score = 0;
+    this.scoreAtNightStart = 0;
     this.totalKills = 0;
     this.startCurrentNight();
   }
 
   startCurrentNight() {
     const cfg = this.getCurrentConfig();
+    this.scoreAtNightStart = this.score;
     this.nightElapsed = 0;
     this.survivalTime = 0;
     this.nightKills = 0;
     this.nightScore = 0;
+    this.rawNightScore = 0;
     this.spawnTimer = cfg.twoStep ? 0.8 : 1.0;
     this.phase = cfg.twoStep ? 'LEARNING' : 'DEFENCE';
     this.learningStage = 0;
@@ -168,6 +191,29 @@ export class LevelManager {
     this.currentWaveIndex = 0;
     this.pendingWaveBurst = cfg.waves?.[0]?.burst || cfg.initialSpawnBurst || 0;
     this.finalSurgeActive = false;
+    this.midWaveAwarded = false;
+    this.lastClearSummary = null;
+    this.metrics = {
+      killPoints: 0,
+      repelPoints: 0,
+      repelledCount: 0,
+      wavePoints: 0,
+      wavesSurvived: 0,
+      supplyPoints: 0,
+      suppliesCollected: 0,
+      campProtectPoints: 0,
+      efficiencyPoints: 0,
+      clearPoints: 0,
+      campDamageTaken: 0,
+      campDamagePenalty: 0,
+      playerDamageTaken: 0,
+      playerDamagePenalty: 0,
+      wasteEvents: 0,
+      wastePenalty: 0,
+      shotsFired: 0,
+      shotsHit: 0,
+      missedShots: 0,
+    };
   }
 
   triggerPostBossFinalSurge(surgeSeconds = 16) {
@@ -209,15 +255,21 @@ export class LevelManager {
     return this.nightKills >= cfg.requiredKills;
   }
 
-  markNightCleared() {
+  markNightCleared(earnedStars = 1) {
     const nightNum = this.getNightNumber();
     const wasCompleted = this.completedNights.has(nightNum);
     this.completedNights.add(nightNum);
     if (nightNum > this.maxClearedNight) {
       this.maxClearedNight = nightNum;
     }
-    if (this.nightScore > (this.bestScores[nightNum] || 0)) {
+    const prevBestScore = this.bestScores[nightNum] || 0;
+    const isNewBest = this.nightScore > prevBestScore;
+    if (isNewBest) {
       this.bestScores[nightNum] = this.nightScore;
+    }
+    const clampedStars = clamp(Math.floor(earnedStars), 1, 3);
+    if (clampedStars > (this.bestStars[nightNum] || 0)) {
+      this.bestStars[nightNum] = clampedStars;
     }
     let newlyUnlockedNight = null;
     if (nightNum < LEVELS.length && this.unlockedNight < nightNum + 1) {
@@ -225,7 +277,12 @@ export class LevelManager {
       newlyUnlockedNight = this.unlockedNight;
     }
     this._saveProgression();
-    return { wasCompleted, newlyUnlockedNight };
+    return {
+      wasCompleted,
+      newlyUnlockedNight,
+      isNewBest,
+      summary: this.lastClearSummary,
+    };
   }
 
   getCurrentConfig() {
@@ -367,22 +424,28 @@ export class LevelManager {
   }
 
   update(dt) {
-    if (this.phase !== 'DEFENCE') return { waveStarted: null };
+    if (this.phase !== 'DEFENCE') return { waveStarted: null, waveBonusAwarded: 0 };
     const cfg = this.getCurrentConfig();
     this.nightElapsed = Math.min(cfg.duration, this.nightElapsed + dt);
     this.survivalTime += dt;
 
     let waveStarted = null;
+    let waveBonusAwarded = 0;
     if (cfg.waves && this.currentWaveIndex + 1 < cfg.waves.length) {
       const nextWave = cfg.waves[this.currentWaveIndex + 1];
       if (this.nightElapsed >= nextWave.startAt) {
+        const clearedWave = this.currentWaveIndex + 1;
         this.currentWaveIndex += 1;
         this.pendingWaveBurst = nextWave.burst || 2;
         this.spawnTimer = Math.min(this.spawnTimer, 0.5);
         waveStarted = nextWave;
+        waveBonusAwarded = this.recordWaveSurvived(clearedWave);
       }
+    } else if (!cfg.waves && !this.midWaveAwarded && this.nightElapsed >= cfg.duration * 0.5) {
+      this.midWaveAwarded = true;
+      waveBonusAwarded = this.recordWaveSurvived(1, SCORING_CONFIG.checkpointWaveBonus);
     }
-    return { waveStarted };
+    return { waveStarted, waveBonusAwarded };
   }
 
   consumeSpawnReady(dt) {
@@ -416,15 +479,171 @@ export class LevelManager {
     return clamp(this.nightElapsed / cfg.duration, 0, 1);
   }
 
-  recordKill(enemy) {
+  recordWaveSurvived(waveNumber = 1, customBonus = null) {
+    const bonus = customBonus ?? (
+      SCORING_CONFIG.waveSurvivalBase + Math.max(0, waveNumber - 1) * SCORING_CONFIG.waveSurvivalStep
+    );
+    this.metrics.wavesSurvived += 1;
+    this.metrics.wavePoints += bonus;
+    this.addScore(bonus);
+    return bonus;
+  }
+
+  recordKill(enemy, { allowScore = true } = {}) {
     this.totalKills += 1;
     this.nightKills += 1;
-    this.addScore(enemy.scoreValue);
+    if (!allowScore) return 0;
+    const pts = enemy.scoreValue || 0;
+    this.metrics.killPoints += pts;
+    this.addScore(pts);
+    return pts;
+  }
+
+  recordRepel(enemy) {
+    if (!enemy || enemy.repelRewarded) return 0;
+    enemy.repelRewarded = true;
+    const pts = SCORING_CONFIG.repelBonusPerEnemy;
+    this.metrics.repelledCount += 1;
+    this.metrics.repelPoints += pts;
+    this.addScore(pts);
+    return pts;
+  }
+
+  recordSupplyPickup() {
+    const pts = SCORING_CONFIG.supplyPickupPoints;
+    this.metrics.suppliesCollected += 1;
+    this.metrics.supplyPoints += pts;
+    this.addScore(pts);
+    return pts;
+  }
+
+  recordShotFired() {
+    this.metrics.shotsFired += 1;
+  }
+
+  recordShotHit() {
+    this.metrics.shotsHit += 1;
+  }
+
+  recordMissedShot() {
+    if (this.phase !== 'DEFENCE') return 0;
+    this.metrics.missedShots += 1;
+    // Allow 2 warning misses per level before applying missed-ammo deductions.
+    if (this.metrics.missedShots <= 2) return 0;
+    const penalty = SCORING_CONFIG.missedShotPenalty;
+    this.metrics.wasteEvents += 1;
+    this.metrics.wastePenalty += penalty;
+    this.addScore(-penalty);
+    return penalty;
+  }
+
+  recordResourceWaste(penalty = SCORING_CONFIG.overuseSupplyPenalty) {
+    if (this.phase !== 'DEFENCE' || penalty <= 0) return 0;
+    this.metrics.wasteEvents += 1;
+    this.metrics.wastePenalty += penalty;
+    this.addScore(-penalty);
+    return penalty;
+  }
+
+  recordCampDamage(amount) {
+    if (this.phase !== 'DEFENCE' || amount <= 0) return 0;
+    const penalty = Math.max(1, Math.round(amount * SCORING_CONFIG.campDamagePenaltyRate));
+    this.metrics.campDamageTaken += amount;
+    this.metrics.campDamagePenalty += penalty;
+    this.addScore(-penalty);
+    return penalty;
+  }
+
+  recordPlayerDamage(amount) {
+    if (this.phase !== 'DEFENCE' || amount <= 0) return 0;
+    const penalty = Math.max(1, Math.round(amount * SCORING_CONFIG.playerDamagePenaltyRate));
+    this.metrics.playerDamageTaken += amount;
+    this.metrics.playerDamagePenalty += penalty;
+    this.addScore(-penalty);
+    return penalty;
+  }
+
+  calculateStarRating(nightScore) {
+    const cfg = this.getCurrentConfig();
+    const thresholds = cfg.starThresholds || [650, 950];
+    const [twoStar, threeStar] = thresholds;
+    if (nightScore >= threeStar) {
+      return { stars: 3, label: 'EXEMPLAR WATCH', nextThreshold: null };
+    }
+    if (nightScore >= twoStar) {
+      return { stars: 2, label: 'SOLID DEFENCE', nextThreshold: threeStar };
+    }
+    return { stars: 1, label: 'NARROW SURVIVAL', nextThreshold: twoStar };
+  }
+
+  finalizeNightScore({ camp, player, lighting, supply }) {
+    const cfg = this.getCurrentConfig();
+    const nightNum = this.getNightNumber();
+
+    // Final wave survival bonus (completing last wave or final surge)
+    const finalWaveBonus = cfg.waves
+      ? SCORING_CONFIG.waveSurvivalBase + cfg.waves.length * SCORING_CONFIG.waveSurvivalStep
+      : SCORING_CONFIG.checkpointWaveBonus;
+    this.metrics.wavesSurvived += 1;
+    this.metrics.wavePoints += finalWaveBonus;
+
+    // Level completion reward
+    const clearBonus =
+      SCORING_CONFIG.levelClearBase + Math.max(0, nightNum - 1) * SCORING_CONFIG.levelClearPerNight;
+    this.metrics.clearPoints += clearBonus;
+
+    // Camp health protection reward
+    const integrityBonus = Math.round(camp.integrity * SCORING_CONFIG.campIntegrityMultiplier);
+    const untouchedCamp = this.metrics.campDamageTaken === 0 ? SCORING_CONFIG.untouchedCampBonus : 0;
+    const campProtectTotal = integrityBonus + untouchedCamp;
+    this.metrics.campProtectPoints += campProtectTotal;
+
+    // Resource efficiency reward (accuracy + untouched player + conserved lantern/supplies)
+    const fired = this.metrics.shotsFired;
+    const hits = this.metrics.shotsHit;
+    const accuracy = fired > 0 ? clamp(hits / fired, 0, 1) : 0;
+    const accuracyBonus = hits >= 3 ? Math.round(accuracy * SCORING_CONFIG.maxAccuracyBonus) : 0;
+
+    const fuelRatio = clamp(lighting.fuel / lighting.maxFuel, 0, 1);
+    const inv = supply.inventory || {};
+    const reserveScore = Math.min(
+      SCORING_CONFIG.maxReserveBonus,
+      Math.round(
+        fuelRatio * 45 +
+          Math.min(inv.fuel || 0, 3) * 14 +
+          Math.min(inv.medkit || 0, 2) * 14 +
+          Math.min(inv.scrap || 0, 3) * 6 +
+          Math.min(inv.ammo || 0, 24) * 0.5
+      )
+    );
+    const untouchedPlayer = this.metrics.playerDamageTaken === 0 ? SCORING_CONFIG.untouchedPlayerBonus : 0;
+    const efficiencyTotal = accuracyBonus + reserveScore + untouchedPlayer;
+    this.metrics.efficiencyPoints += efficiencyTotal;
+
+    this.addScore(finalWaveBonus + clearBonus + campProtectTotal + efficiencyTotal);
+
+    const rating = this.calculateStarRating(this.nightScore);
+    const summary = {
+      nightNumber: nightNum,
+      nightScore: this.nightScore,
+      totalScore: this.score,
+      stars: rating.stars,
+      ratingLabel: rating.label,
+      nextThreshold: rating.nextThreshold,
+      accuracyPct: Math.round(accuracy * 100),
+      campIntegrityPct: Math.round(camp.integrity),
+      playerHpPct: Math.round((player.hp / player.maxHp) * 100),
+      breakdown: { ...this.metrics },
+    };
+    this.lastClearSummary = summary;
+    return summary;
   }
 
   addScore(points) {
-    this.score += points;
-    this.nightScore = (this.nightScore || 0) + points;
+    if (!Number.isFinite(points) || points === 0) return;
+    this.rawNightScore = (this.rawNightScore || 0) + points;
+    this.nightScore = Math.max(0, Math.round(this.rawNightScore));
+    this.score = Math.max(0, (this.scoreAtNightStart || 0) + this.nightScore);
     const nightNum = this.getNightNumber();
     let progressionChanged = false;
     if (this.nightScore > (this.bestScores[nightNum] || 0)) {

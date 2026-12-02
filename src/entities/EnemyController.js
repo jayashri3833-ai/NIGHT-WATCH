@@ -117,6 +117,8 @@ export class EnemyController {
       visibility: 1,
       fogRipplePhase: Math.random() * Math.PI * 2,
       flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
+      repelDuration: 0,
+      repelRewarded: false,
     });
   }
 
@@ -315,6 +317,14 @@ export class EnemyController {
       enemy.vy = dirY * enemy.speed * speedMult;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
+
+      if (enemy.isRetreating || (enemy.isLightStaggered && enemy.inLanternBeam)) {
+        enemy.repelDuration = (enemy.repelDuration || 0) + dt;
+        if (!enemy.repelRewarded && (enemy.isRetreating || enemy.repelDuration >= 0.35)) {
+          bossEvents.repelledEnemies = bossEvents.repelledEnemies || [];
+          bossEvents.repelledEnemies.push(enemy);
+        }
+      }
     }
 
     this._updateDefeatingEnemies(dt);

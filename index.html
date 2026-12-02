@@ -301,12 +301,15 @@
         <div class="modal-card compact">
           <div class="badge success">LEVEL VICTORY</div>
           <h2 id="night-clear-title">LEVEL 1 COMPLETED</h2>
+          <div id="vic-stars" class="star-rating-row" aria-label="Star Rating"></div>
+          <div id="vic-rating-label" class="rating-label">EXEMPLAR WATCH</div>
           <p id="night-clear-summary" class="subtitle compact-sub"></p>
           <div class="state-stats-grid">
             <div class="state-stat"><span>COMPLETED</span><strong id="vic-level">Level 1</strong></div>
-            <div class="state-stat"><span>SCORE</span><strong id="vic-score">0</strong></div>
+            <div class="state-stat"><span>LEVEL SCORE</span><strong id="vic-score">0</strong></div>
             <div class="state-stat"><span>SURVIVAL TIME</span><strong id="vic-time">00:45</strong></div>
           </div>
+          <div id="vic-breakdown" class="score-breakdown"></div>
           <div class="modal-actions">
             <button id="btn-next-night" class="btn-primary" type="button">NEXT LEVEL</button>
             <button id="btn-victory-menu" class="btn-secondary" type="button">MAIN MENU</button>
@@ -335,6 +338,8 @@
         <div class="modal-card compact">
           <div class="badge success">OUTPOST G0153 SECURED • FINAL COMPLETION</div>
           <h2>DAWN OF SURVIVAL</h2>
+          <div id="final-stars" class="star-rating-row" aria-label="Star Rating"></div>
+          <div id="final-rating-label" class="rating-label">EXEMPLAR WATCH</div>
           <p id="final-summary" class="subtitle compact-sub">
             All six nights survived. The Elder Nightfiend has fallen and the camp stands until sunrise.
           </p>
@@ -343,6 +348,7 @@
             <div class="state-stat"><span>BEST SCORE</span><strong id="final-best">0</strong></div>
             <div class="state-stat"><span>SURVIVAL TIME</span><strong id="final-time">00:00</strong></div>
           </div>
+          <div id="final-breakdown" class="score-breakdown"></div>
           <div class="modal-actions">
             <button id="btn-final-replay" class="btn-primary" type="button">REPLAY FINAL WATCH</button>
             <button id="btn-final-menu" class="btn-secondary" type="button">MAIN MENU</button>

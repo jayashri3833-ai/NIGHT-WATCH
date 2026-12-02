@@ -93,9 +93,12 @@ export class HUDManager {
 
       nightClearTitle: document.getElementById('night-clear-title'),
       nightClearSummary: document.getElementById('night-clear-summary'),
+      vicStars: document.getElementById('vic-stars'),
+      vicRatingLabel: document.getElementById('vic-rating-label'),
       vicLevel: document.getElementById('vic-level'),
       vicScore: document.getElementById('vic-score'),
       vicTime: document.getElementById('vic-time'),
+      vicBreakdown: document.getElementById('vic-breakdown'),
       btnVictoryMenu: document.getElementById('btn-victory-menu'),
 
       gameOverBadge: document.getElementById('gameover-badge'),
@@ -105,10 +108,13 @@ export class HUDManager {
       goBest: document.getElementById('go-best'),
       goTime: document.getElementById('go-time'),
 
+      finalStars: document.getElementById('final-stars'),
+      finalRatingLabel: document.getElementById('final-rating-label'),
       finalSummary: document.getElementById('final-summary'),
       finalScore: document.getElementById('final-score'),
       finalBest: document.getElementById('final-best'),
       finalTime: document.getElementById('final-time'),
+      finalBreakdown: document.getElementById('final-breakdown'),
       btnFinalReplay: document.getElementById('btn-final-replay'),
       btnFinalMenu: document.getElementById('btn-final-menu'),
 
@@ -242,6 +248,7 @@ export class HUDManager {
       const isCompleted = level.isLevelCompleted(cfg.night);
       const isSelected = isUnlocked && level.selectedNightIndex === index;
       const bestNightScore = level.getBestScoreForNight(cfg.night);
+      const bestNightStars = level.getBestStarsForNight(cfg.night);
 
       const card = document.createElement('div');
       card.className = `level-card${isSelected ? ' selected' : ''}${!isUnlocked ? ' locked' : ''}`;
@@ -287,7 +294,10 @@ export class HUDManager {
         ]
           .filter(Boolean)
           .join(' • ');
-        meta.textContent = `${cfg.duration}s watch • ${threats} • Best: ${bestNightScore}`;
+        const starStr = bestNightStars > 0
+          ? `${'★'.repeat(bestNightStars)}${'☆'.repeat(3 - bestNightStars)}`
+          : '☆☆☆';
+        meta.textContent = `${cfg.duration}s watch • ${threats} • Best: ${bestNightScore} • ${starStr}`;
       }
 
       info.appendChild(titleRow);
@@ -422,6 +432,7 @@ export class HUDManager {
 
     if (state === GAME_STATES.VICTORY) {
       const cfg = level.getCurrentConfig();
+      const summary = payload?.summary || level.lastClearSummary;
       const unlockMsg = payload?.newlyUnlockedNight
         ? `Night ${payload.newlyUnlockedNight} unlocked!`
         : 'Next level ready.';
@@ -429,22 +440,40 @@ export class HUDManager {
         this.el.nightClearTitle.textContent = `LEVEL ${cfg.night} — ${cfg.title.toUpperCase()}`;
       }
       if (this.el.nightClearSummary) {
+        const nextHint = summary?.nextThreshold
+          ? ` • ${summary.nextThreshold - summary.nightScore} pts to next star`
+          : ' • Maximum Rating!';
         this.el.nightClearSummary.textContent =
-          `${unlockMsg} Camp Wall: ${Math.round(camp.integrity)}% • Hostiles Eliminated: ${level.nightKills}`;
+          `${unlockMsg} Camp Wall: ${Math.round(camp.integrity)}% • Accuracy: ${summary?.accuracyPct ?? 0}%${nextHint}`;
       }
       if (this.el.vicLevel) this.el.vicLevel.textContent = `Level ${cfg.night}`;
-      if (this.el.vicScore) this.el.vicScore.textContent = String(level.score);
+      if (this.el.vicScore) this.el.vicScore.textContent = String(summary?.nightScore ?? level.nightScore);
       if (this.el.vicTime) this.el.vicTime.textContent = level.getSurvivalTimeFormatted();
+      this._renderStarsAndBreakdown(
+        this.el.vicStars,
+        this.el.vicRatingLabel,
+        this.el.vicBreakdown,
+        summary,
+        level.score
+      );
     }
 
     if (state === GAME_STATES.FINAL_COMPLETE) {
+      const summary = payload?.summary || level.lastClearSummary;
       if (this.el.finalSummary) {
         this.el.finalSummary.textContent =
-          `All ${LEVELS.length} nights survived • Total Kills: ${level.totalKills} • Supplies Collected: ${supply.totalCollected}`;
+          `All ${LEVELS.length} nights survived • Total Kills: ${level.totalKills} • Accuracy: ${summary?.accuracyPct ?? 0}%`;
       }
       if (this.el.finalScore) this.el.finalScore.textContent = String(level.score);
       if (this.el.finalBest) this.el.finalBest.textContent = String(level.highScore);
       if (this.el.finalTime) this.el.finalTime.textContent = level.getSurvivalTimeFormatted();
+      this._renderStarsAndBreakdown(
+        this.el.finalStars,
+        this.el.finalRatingLabel,
+        this.el.finalBreakdown,
+        summary,
+        level.score
+      );
     } else if (state === GAME_STATES.GAME_OVER) {
       const reason = payload?.reason || (camp.isDestroyed()
         ? 'The camp barricade fell to the dark.'
@@ -465,6 +494,50 @@ export class HUDManager {
       if (this.el.goScore) this.el.goScore.textContent = String(level.score);
       if (this.el.goBest) this.el.goBest.textContent = String(level.highScore);
       if (this.el.goTime) this.el.goTime.textContent = level.getSurvivalTimeFormatted();
+    }
+  }
+
+  _renderStarsAndBreakdown(starsEl, labelEl, breakdownEl, summary, campaignTotalScore) {
+    const stars = summary?.stars ?? 1;
+    if (starsEl) {
+      starsEl.innerHTML = '';
+      for (let i = 1; i <= 3; i++) {
+        const span = document.createElement('span');
+        span.className = `star-icon${i <= stars ? ' earned' : ''}`;
+        span.textContent = '★';
+        starsEl.appendChild(span);
+      }
+    }
+    if (labelEl) {
+      labelEl.textContent = `${stars}/3 STARS • ${summary?.ratingLabel || 'NIGHT CLEARED'}`;
+    }
+    if (!breakdownEl || !summary?.breakdown) return;
+
+    const b = summary.breakdown;
+    const rows = [
+      { label: `Eliminations & Repels (${b.repelledCount} repelled)`, value: `+${b.killPoints + b.repelPoints}`, cls: 'positive' },
+      { label: `Wave Survival (${b.wavesSurvived})`, value: `+${b.wavePoints}`, cls: 'positive' },
+      { label: `Supplies Scavenged (${b.suppliesCollected})`, value: `+${b.supplyPoints}`, cls: 'positive' },
+      { label: `Camp Protection (${summary.campIntegrityPct}%)`, value: `+${b.campProtectPoints}`, cls: 'positive' },
+      { label: `Efficiency (${summary.accuracyPct}% Acc)`, value: `+${b.efficiencyPoints}`, cls: 'positive' },
+      { label: 'Level Completion Bonus', value: `+${b.clearPoints}`, cls: 'positive' },
+      { label: `Camp Damage (${Math.round(b.campDamageTaken)} dmg)`, value: `-${b.campDamagePenalty}`, cls: b.campDamagePenalty > 0 ? 'penalty' : '' },
+      { label: `Watchman Damage (${Math.round(b.playerDamageTaken)} dmg)`, value: `-${b.playerDamagePenalty}`, cls: b.playerDamagePenalty > 0 ? 'penalty' : '' },
+      { label: `Resource Waste (${b.wasteEvents})`, value: `-${b.wastePenalty}`, cls: b.wastePenalty > 0 ? 'penalty' : '' },
+      { label: 'Night Net / Total Campaign', value: `${summary.nightScore} / ${campaignTotalScore}`, cls: 'total' },
+    ];
+
+    breakdownEl.innerHTML = '';
+    for (const r of rows) {
+      const div = document.createElement('div');
+      div.className = `breakdown-row${r.cls ? ` ${r.cls}` : ''}`;
+      const lbl = document.createElement('span');
+      lbl.textContent = r.label;
+      const val = document.createElement('strong');
+      val.textContent = r.value;
+      div.appendChild(lbl);
+      div.appendChild(val);
+      breakdownEl.appendChild(div);
     }
   }
 
