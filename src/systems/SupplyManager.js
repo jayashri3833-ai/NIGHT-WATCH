@@ -37,6 +37,7 @@ export class SupplyManager {
     this.periodicSpawnsThisNight = 0;
     this.spawnTimer = levelCfg?.powerOutage ? 9.5 : SUPPLY_CONFIG.spawnInterval;
     this.batteryBias = Boolean(levelCfg?.powerOutage);
+    this.bossAmmoBias = Boolean(levelCfg?.hasBoss);
 
     const cx = CANVAS_WIDTH / 2;
     const cy = CANVAS_HEIGHT / 2;
@@ -121,7 +122,10 @@ export class SupplyManager {
   _pickDropType() {
     const weights = {};
     for (const [key, def] of Object.entries(SUPPLY_CONFIG.types)) {
-      weights[key] = this.batteryBias && key === 'fuel' ? def.weight * 1.9 : def.weight;
+      let w = def.weight;
+      if (this.batteryBias && key === 'fuel') w *= 1.9;
+      if (this.bossAmmoBias && key === 'ammo') w *= 1.45;
+      weights[key] = w;
     }
     return pickWeighted(weights) || 'ammo';
   }
