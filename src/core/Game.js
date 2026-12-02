@@ -51,6 +51,7 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.hud = new HUDManager({
       onStart: (nightIndex) => this.startNewGame(nightIndex),
+      onPause: () => this.state.togglePause(),
       onResume: () => this.state.transitionTo(GAME_STATES.PLAYING),
       onRestart: () => this.startNewGame(this.level.selectedNightIndex),
       onReturnMenu: () => this.returnToMenu(),

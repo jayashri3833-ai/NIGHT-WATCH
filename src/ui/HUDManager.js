@@ -25,6 +25,13 @@ export class HUDManager {
         credits: document.getElementById('menu-panel-credits'),
       },
 
+      panelVitals: document.getElementById('panel-vitals'),
+      panelCamp: document.getElementById('panel-camp'),
+      hudLowHealthVignette: document.getElementById('hud-low-health-vignette'),
+      hudWarnings: document.getElementById('hud-warnings'),
+      warnLowHp: document.getElementById('warn-low-hp'),
+      warnLowLantern: document.getElementById('warn-low-lantern'),
+
       barHp: document.getElementById('bar-hp'),
       valHp: document.getElementById('val-hp'),
       barStamina: document.getElementById('bar-stamina'),
@@ -33,9 +40,10 @@ export class HUDManager {
       valLantern: document.getElementById('val-lantern'),
 
       valNight: document.getElementById('val-night'),
-      valSector: document.getElementById('val-sector'),
+      valLevelName: document.getElementById('val-level-name'),
       barDawn: document.getElementById('bar-dawn'),
       valTimer: document.getElementById('val-timer'),
+      valEnemies: document.getElementById('val-enemies'),
       valScore: document.getElementById('val-score'),
 
       barCampHp: document.getElementById('bar-camp-hp'),
@@ -93,6 +101,7 @@ export class HUDManager {
 
       btnMuteMenu: document.getElementById('btn-mute-menu'),
       btnMuteHud: document.getElementById('btn-mute-hud'),
+      btnPauseHud: document.getElementById('btn-pause-hud'),
       btnResume: document.getElementById('btn-resume'),
       btnRestartPause: document.getElementById('btn-restart-pause'),
       btnQuitMenu: document.getElementById('btn-quit-menu'),
@@ -150,6 +159,7 @@ export class HUDManager {
     this.el.btnGameOverMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
     this.el.btnMuteMenu?.addEventListener('click', () => this.handlers.onToggleMute());
     this.el.btnMuteHud?.addEventListener('click', () => this.handlers.onToggleMute());
+    this.el.btnPauseHud?.addEventListener('click', click(() => this.handlers.onPause?.()));
   }
 
   showMenuPanel(panelKey = 'home') {
@@ -390,7 +400,14 @@ export class HUDManager {
     const campHpPct = (camp.integrity / camp.maxIntegrity) * 100;
     const campFirePct = (camp.fireLevel / camp.maxFireLevel) * 100;
 
-    if (this.el.barHp) this.el.barHp.style.width = `${hpPct}%`;
+    const isLowHp = player.hp > 0 && hpPct <= 30;
+    const isLowLantern = lighting.fuel <= LANTERN_CONFIG.lowFuelThreshold;
+    const isLowCamp = camp.integrity > 0 && campHpPct <= 30;
+
+    if (this.el.barHp) {
+      this.el.barHp.style.width = `${hpPct}%`;
+      this.el.barHp.classList.toggle('low-health', isLowHp);
+    }
     if (this.el.valHp) this.el.valHp.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
 
     if (this.el.barStamina) this.el.barStamina.style.width = `${stamPct}%`;
@@ -398,10 +415,7 @@ export class HUDManager {
 
     if (this.el.barLantern) {
       this.el.barLantern.style.width = `${lanternPct}%`;
-      this.el.barLantern.classList.toggle(
-        'low-energy',
-        lighting.isOn && lighting.fuel <= LANTERN_CONFIG.lowFuelThreshold
-      );
+      this.el.barLantern.classList.toggle('low-energy', isLowLantern);
     }
     if (this.el.valLantern) {
       this.el.valLantern.textContent = lighting.isBlackout()
@@ -410,6 +424,13 @@ export class HUDManager {
           ? `${Math.round(lanternPct)}% ${lighting.getModeLabel()}`
           : `OFF ${Math.round(lanternPct)}%`;
     }
+
+    this.el.panelVitals?.classList.toggle('low-health', isLowHp);
+    this.el.panelVitals?.classList.toggle('low-light', !isLowHp && isLowLantern);
+    this.el.hudLowHealthVignette?.classList.toggle('hidden', !isLowHp);
+    this.el.warnLowHp?.classList.toggle('hidden', !isLowHp);
+    this.el.warnLowLantern?.classList.toggle('hidden', !isLowLantern);
+    this.el.hudWarnings?.classList.toggle('hidden', !isLowHp && !isLowLantern);
 
     if (this.el.hudBlackout && this.el.valBlackoutText && this.el.barBlackout) {
       if (!lighting.outageEnabled) {
@@ -438,15 +459,19 @@ export class HUDManager {
       }
     }
 
-    if (this.el.barCampHp) this.el.barCampHp.style.width = `${campHpPct}%`;
+    if (this.el.barCampHp) {
+      this.el.barCampHp.style.width = `${campHpPct}%`;
+      this.el.barCampHp.classList.toggle('low-health', isLowCamp);
+    }
+    this.el.panelCamp?.classList.toggle('low-health', isLowCamp);
     if (this.el.valCampHp) this.el.valCampHp.textContent = `${Math.round(campHpPct)}%`;
 
     if (this.el.barCampFire) this.el.barCampFire.style.width = `${campFirePct}%`;
     if (this.el.valCampFire) this.el.valCampFire.textContent = `${Math.round(campFirePct)}%`;
 
     const cfg = level.getCurrentConfig();
-    if (this.el.valNight) this.el.valNight.textContent = `NIGHT ${cfg.night} • ${cfg.title.toUpperCase()}`;
-    if (this.el.valSector) this.el.valSector.textContent = 'SECTOR G0153';
+    if (this.el.valNight) this.el.valNight.textContent = `LEVEL ${cfg.night}/${LEVELS.length}`;
+    if (this.el.valLevelName) this.el.valLevelName.textContent = cfg.title.toUpperCase();
     if (this.el.barDawn) this.el.barDawn.style.width = `${level.getDawnProgress() * 100}%`;
 
     const rem = level.getRemainingSeconds();
@@ -455,6 +480,10 @@ export class HUDManager {
     if (this.el.valTimer) {
       this.el.valTimer.textContent =
         level.phase === 'LEARNING' ? `PREP • ${mins}:${secs}` : `${mins}:${secs} TO DAWN`;
+    }
+    if (this.el.valEnemies) {
+      const count = Array.isArray(snapshot.enemies) ? snapshot.enemies.length : 0;
+      this.el.valEnemies.textContent = `ENEMIES: ${count}`;
     }
     if (this.el.valScore) this.el.valScore.textContent = `SCORE: ${level.score}`;
 

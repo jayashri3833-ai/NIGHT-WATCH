@@ -13,8 +13,9 @@
 
       <!-- In-Game HUD Overlay -->
       <div id="hud-overlay" class="hud-overlay hidden">
+        <div id="hud-low-health-vignette" class="hud-low-health-vignette hidden" aria-hidden="true"></div>
         <div class="hud-top">
-          <div class="hud-panel hud-vitals">
+          <div id="panel-vitals" class="hud-panel hud-vitals">
             <div class="stat-row">
               <span class="stat-label">HEALTH</span>
               <div class="bar-track"><div id="bar-hp" class="bar-fill hp"></div></div>
@@ -30,21 +31,26 @@
               <div class="bar-track"><div id="bar-lantern" class="bar-fill lantern"></div></div>
               <span id="val-lantern" class="stat-num">100%</span>
             </div>
+            <div id="hud-warnings" class="hud-warn-row hidden">
+              <span id="warn-low-hp" class="warn-badge danger hidden">LOW HEALTH</span>
+              <span id="warn-low-lantern" class="warn-badge amber hidden">LOW LANTERN</span>
+            </div>
           </div>
 
           <div class="hud-panel hud-night">
             <div class="night-header">
-              <span id="val-night" class="night-title">NIGHT 1</span>
-              <span id="val-sector" class="sector-tag">SECTOR G0153</span>
+              <span id="val-night" class="night-title">LEVEL 1/6</span>
+              <span id="val-level-name" class="level-name-tag">FIRST NIGHT</span>
             </div>
             <div class="bar-track dawn-track"><div id="bar-dawn" class="bar-fill dawn"></div></div>
             <div class="night-meta">
-              <span id="val-timer">01:00 TO DAWN</span>
+              <span id="val-timer">00:45 TO DAWN</span>
+              <span id="val-enemies">ENEMIES: 0</span>
               <span id="val-score">SCORE: 0</span>
             </div>
           </div>
 
-          <div class="hud-panel hud-camp">
+          <div id="panel-camp" class="hud-panel hud-camp">
             <div class="stat-row">
               <span class="stat-label">CAMP WALL</span>
               <div class="bar-track"><div id="bar-camp-hp" class="bar-fill camp"></div></div>
@@ -97,7 +103,7 @@
             <span><strong>Q/Wheel</strong> Radius</span>
             <span><strong>R</strong> Refuel</span>
             <span><strong>E</strong> Camp</span>
-            <span><strong>P</strong> Pause</span>
+            <button id="btn-pause-hud" class="btn-icon btn-pause-hud" type="button" title="Pause Game (P / Esc)">⏸ PAUSE</button>
             <button id="btn-mute-hud" class="btn-icon" type="button" title="Toggle Audio (M)">🔊</button>
           </div>
         </div>
