@@ -56,6 +56,9 @@ export class HUDManager {
       },
 
       toast: document.getElementById('hud-toast'),
+      hudObjective: document.getElementById('hud-objective'),
+      valStepTag: document.getElementById('val-step-tag'),
+      valObjective: document.getElementById('val-objective'),
       menuHighScore: document.getElementById('menu-highscore'),
       menuSelectedNight: document.getElementById('menu-selected-night'),
       levelSelectList: document.getElementById('level-select-list'),
@@ -193,7 +196,8 @@ export class HUDManager {
       ]
         .filter(Boolean)
         .join(' • ');
-      meta.textContent = `${cfg.duration}s watch • Max ${cfg.maxConcurrent} hostiles • ${threats}`;
+      const diffLabel = cfg.difficulty || 'Normal';
+      meta.textContent = `${diffLabel} • ${cfg.duration}s watch • Max ${cfg.maxConcurrent} hostiles • ${threats}`;
 
       info.appendChild(titleRow);
       info.appendChild(meta);
@@ -368,8 +372,19 @@ export class HUDManager {
     const rem = level.getRemainingSeconds();
     const mins = String(Math.floor(rem / 60)).padStart(2, '0');
     const secs = String(rem % 60).padStart(2, '0');
-    if (this.el.valTimer) this.el.valTimer.textContent = `${mins}:${secs} TO DAWN`;
+    if (this.el.valTimer) {
+      this.el.valTimer.textContent =
+        level.phase === 'LEARNING' ? `PREP • ${mins}:${secs}` : `${mins}:${secs} TO DAWN`;
+    }
     if (this.el.valScore) this.el.valScore.textContent = `SCORE: ${level.score}`;
+
+    const objInfo = level.getObjectiveInfo();
+    if (this.el.hudObjective && this.el.valStepTag && this.el.valObjective) {
+      this.el.hudObjective.classList.remove('hidden');
+      this.el.hudObjective.classList.toggle('defence', level.phase === 'DEFENCE');
+      this.el.valStepTag.textContent = objInfo.stepTag;
+      this.el.valObjective.textContent = objInfo.text;
+    }
 
     if (this.el.valAmmo) this.el.valAmmo.textContent = String(supply.inventory.ammo || 0);
     if (this.el.valFuel) this.el.valFuel.textContent = String(supply.inventory.fuel || 0);

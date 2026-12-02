@@ -11,13 +11,13 @@ export class LightingSystem {
     this.reset();
   }
 
-  reset() {
-    this.isOn = true;
+  reset({ isOn = true, fuel = this.maxFuel } = {}) {
+    this.isOn = isOn;
     this.isFocused = false;
-    this.fuel = this.maxFuel;
+    this.fuel = clamp(fuel, 0, this.maxFuel);
     this.radiusLevelIndex = 1; // 0: LOW, 1: STD, 2: HIGH
-    this.currentAuraRadius = LANTERN_CONFIG.personalAuraRadius;
-    this.currentConeRange = LANTERN_CONFIG.normalRange;
+    this.currentAuraRadius = this.isOn ? LANTERN_CONFIG.personalAuraRadius : LANTERN_CONFIG.offAuraRadius;
+    this.currentConeRange = this.isOn ? LANTERN_CONFIG.normalRange : 0;
     this.flickerTimer = 0;
     this.flickerIntensity = 1;
     this.muzzleFlashes = [];
@@ -99,15 +99,17 @@ export class LightingSystem {
     };
   }
 
-  update(dt, supplyManager) {
+  update(dt, supplyManager, burnEnabled = true) {
     this.flickerTimer += dt * 19;
     const levelCfg = this.getLevelConfig();
 
     if (this.isOn) {
-      const burnRate = this.isFocused
-        ? LANTERN_CONFIG.burnFocusPerSec
-        : LANTERN_CONFIG.burnNormalPerSec * levelCfg.drainMult;
-      this.fuel = Math.max(0, this.fuel - burnRate * dt);
+      if (burnEnabled) {
+        const burnRate = this.isFocused
+          ? LANTERN_CONFIG.burnFocusPerSec
+          : LANTERN_CONFIG.burnNormalPerSec * levelCfg.drainMult;
+        this.fuel = Math.max(0, this.fuel - burnRate * dt);
+      }
 
       // Auto-consume 1 fuel canister if lantern runs dry while carrying fuel.
       if (this.fuel <= 0 && supplyManager && supplyManager.canAfford('fuel', 1)) {
@@ -119,8 +121,8 @@ export class LightingSystem {
         this.isOn = false;
         this.isFocused = false;
       }
-    } else {
-      // Dynamo trickle-charge when lantern is switched off.
+    } else if (burnEnabled) {
+      // Dynamo trickle-charge when lantern is switched off during active defence.
       this.fuel = clamp(this.fuel + LANTERN_CONFIG.passiveRechargePerSec * dt, 0, this.maxFuel);
     }
 

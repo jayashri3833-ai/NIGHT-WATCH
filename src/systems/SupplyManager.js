@@ -16,12 +16,12 @@ export class SupplyManager {
     this.reset();
   }
 
-  reset() {
+  reset(initialOverrides = null) {
     this.inventory = {
-      ammo: SUPPLY_CONFIG.initialAmmo,
-      fuel: SUPPLY_CONFIG.initialFuel,
-      scrap: SUPPLY_CONFIG.initialScrap,
-      medkit: SUPPLY_CONFIG.initialMedkits,
+      ammo: initialOverrides?.ammo ?? SUPPLY_CONFIG.initialAmmo,
+      fuel: initialOverrides?.fuel ?? SUPPLY_CONFIG.initialFuel,
+      scrap: initialOverrides?.scrap ?? SUPPLY_CONFIG.initialScrap,
+      medkit: initialOverrides?.medkit ?? SUPPLY_CONFIG.initialMedkits,
     };
     this.drops = [];
     this.spawnTimer = 7.0;

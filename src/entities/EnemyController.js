@@ -82,14 +82,17 @@ export class EnemyController {
   update(dt, levelManager, player, camp, lighting) {
     const levelCfg = levelManager.getCurrentConfig();
 
-    // Spawn enemies according to current night's cadence and concurrent cap.
+    // Spawn enemies only during DEFENCE phase and within concurrent cap.
     if (
+      levelManager.canSpawnEnemies() &&
       this.enemies.length < levelCfg.maxConcurrent &&
       levelManager.consumeSpawnReady(dt)
     ) {
       const nextType = pickWeighted(levelCfg.weights) || 'stalker';
       this.spawnEnemy(nextType);
     }
+
+    const isEasyFirstNight = levelManager.getNightNumber() === 1;
 
     for (const enemy of this.enemies) {
       if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
@@ -111,16 +114,16 @@ export class EnemyController {
       let dirY = Math.sin(angle);
       let speedMult = 1;
 
-      const strongLantern = lighting.isFocused || lighting.radiusLevelIndex >= 2;
+      const strongLantern = isEasyFirstNight || lighting.isFocused || lighting.radiusLevelIndex >= 2;
       if (enemy.inLanternBeam || enemy.illumination >= 0.45) {
         speedMult = enemy.lightSlowFactor;
 
         if (enemy.type === 'stalker' && strongLantern && enemy.inLanternBeam) {
-          // Intense lantern light forces Forest Stalkers to retreat and stay exposed
+          // Lantern beam repels Forest Stalkers away from the guard & camp
           const awayAngle = angleBetween(player.x, player.y, enemy.x, enemy.y);
           dirX = Math.cos(awayAngle);
           dirY = Math.sin(awayAngle);
-          speedMult = lighting.isFocused ? 0.56 : 0.38;
+          speedMult = lighting.isFocused ? 0.56 : 0.4;
           enemy.isLightStaggered = true;
           enemy.isRetreating = true;
         } else if (enemy.type === 'crawler' && enemy.inLanternBeam) {

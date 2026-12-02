@@ -278,6 +278,35 @@ body {
   letter-spacing: 0.04em;
 }
 
+.hud-objective {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(11, 15, 22, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #e2e8f0;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  backdrop-filter: blur(5px);
+}
+
+.hud-objective .step-tag {
+  font-weight: 700;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: #38bdf8;
+}
+
+.hud-objective.defence .step-tag {
+  color: #fbbf24;
+}
+
+.hud-objective.defence {
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
 /* Modals */
 .modal-overlay {
   position: absolute;

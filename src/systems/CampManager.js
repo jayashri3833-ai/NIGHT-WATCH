@@ -27,15 +27,15 @@ export class CampManager {
     this.reset();
   }
 
-  reset() {
+  reset(initialFireLevel = this.maxFireLevel) {
     this.integrity = this.maxIntegrity;
-    this.fireLevel = this.maxFireLevel;
+    this.fireLevel = clamp(initialFireLevel, 0, this.maxFireLevel);
     this.damageFlashTimer = 0;
     this.interactCooldown = 0;
     this.flickerPhase = 0;
   }
 
-  update(dt) {
+  update(dt, burnFire = true) {
     this.flickerPhase += dt * 7.5;
     if (this.damageFlashTimer > 0) {
       this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
@@ -44,7 +44,9 @@ export class CampManager {
       this.interactCooldown = Math.max(0, this.interactCooldown - dt);
     }
 
-    this.fireLevel = Math.max(0, this.fireLevel - CAMP_CONFIG.fireBurnPerSec * dt);
+    if (burnFire) {
+      this.fireLevel = Math.max(0, this.fireLevel - CAMP_CONFIG.fireBurnPerSec * dt);
+    }
   }
 
   getLightRadius() {

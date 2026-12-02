@@ -135,21 +135,25 @@ export class Game {
   startNewGame(nightIndex = this.level.selectedNightIndex) {
     this.audio.unlock();
     this.level.setSelectedNight(nightIndex);
-    this.camp.reset();
-    this.lighting.reset();
-    this.supply.reset();
+    this.level.reset(this.level.selectedNightIndex);
+    const cfg = this.level.getCurrentConfig();
+
+    this.camp.reset(cfg.initialCampFire ?? this.camp.maxFireLevel);
+    this.lighting.reset({
+      isOn: cfg.initialLanternOn ?? true,
+      fuel: cfg.initialLanternFuel ?? LANTERN_CONFIG.maxFuel,
+    });
+    this.supply.reset(cfg.initialSupplies || null);
     this.player.reset();
     this.enemyController.reset();
-    this.level.reset(this.level.selectedNightIndex);
     this.supply.spawnNightCaches(this.camp, this.level.obstacles);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
 
-    const cfg = this.level.getCurrentConfig();
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
-    this.hud.showToast(`Night ${cfg.night}: ${cfg.title}`);
+    this.hud.showToast(`Night ${cfg.night}: ${cfg.title} (${cfg.difficulty || 'Normal'})`);
   }
 
   startNextNight() {
@@ -187,10 +191,13 @@ export class Game {
 
   update(dt) {
     // 1. Update core world timers & systems
+    const isDefence = this.level.phase === 'DEFENCE';
     this.level.update(dt);
-    this.camp.update(dt);
-    this.lighting.update(dt, this.supply);
-    this.supply.update(dt, this.camp, this.level.obstacles);
+    this.camp.update(dt, isDefence);
+    this.lighting.update(dt, this.supply, isDefence);
+    if (isDefence) {
+      this.supply.update(dt, this.camp, this.level.obstacles);
+    }
 
     // 2. Player controller
     const playerEvents = this.player.update(dt, this.input, {
@@ -199,6 +206,20 @@ export class Game {
       camp: this.camp,
     });
     this._processPlayerEvents(playerEvents);
+
+    // Advance Level 1 Step 1 (Learning) -> Step 2 (Defence)
+    const beganDefence = this.level.updateLearning(dt, {
+      playerSpeed: Math.hypot(this.player.vx, this.player.vy),
+      lighting: this.lighting,
+      supply: this.supply,
+      camp: this.camp,
+      player: this.player,
+      campActionPerformed: playerEvents.sounds.includes('campAction'),
+    });
+    if (beganDefence) {
+      this.audio.playCampAction();
+      this.hud.showToast('Step 2: Defence — Repel the threat & protect the camp!');
+    }
 
     // 3. Projectiles, particles & floating feedback text
     this._updateProjectiles(dt);

@@ -70,11 +70,20 @@ export class LevelManager {
 
   reset(startNightIndex = 0) {
     this.nightIndex = clamp(startNightIndex, 0, LEVELS.length - 1);
-    this.nightElapsed = 0;
-    this.spawnTimer = 1.2;
     this.score = 0;
     this.totalKills = 0;
+    this.startCurrentNight();
+  }
+
+  startCurrentNight() {
+    const cfg = this.getCurrentConfig();
+    this.nightElapsed = 0;
     this.nightKills = 0;
+    this.spawnTimer = cfg.twoStep ? 0.8 : 1.0;
+    this.phase = cfg.twoStep ? 'LEARNING' : 'DEFENCE';
+    this.learningStage = 0;
+    this.learningMoveDist = 0;
+    this.campExplainTimer = 0;
   }
 
   markNightCleared() {
@@ -83,12 +92,6 @@ export class LevelManager {
       this.maxClearedNight = nightNum;
       this._saveMaxClearedNight();
     }
-  }
-
-  startCurrentNight() {
-    this.nightElapsed = 0;
-    this.nightKills = 0;
-    this.spawnTimer = 1.0;
   }
 
   getCurrentConfig() {
@@ -112,7 +115,83 @@ export class LevelManager {
     return false;
   }
 
+  canSpawnEnemies() {
+    return this.phase === 'DEFENCE';
+  }
+
+  /**
+   * Advances Level 1 Step 1 (Learning) -> Step 2 (Defence).
+   * Returns true on the exact frame Step 2 begins.
+   */
+  updateLearning(dt, { playerSpeed, lighting, supply, camp, player, campActionPerformed }) {
+    if (this.phase !== 'LEARNING') return false;
+
+    if (this.learningStage === 0) {
+      this.learningMoveDist += playerSpeed * dt;
+      if (this.learningMoveDist >= 40) {
+        this.learningStage = lighting.isOn ? 2 : 1;
+      }
+      return false;
+    }
+
+    if (this.learningStage === 1) {
+      if (lighting.isOn) {
+        this.learningStage = supply.totalCollected >= 1 ? 3 : 2;
+      }
+      return false;
+    }
+
+    if (this.learningStage === 2) {
+      if (supply.totalCollected >= 1) {
+        this.learningStage = 3;
+        this.campExplainTimer = 0;
+      }
+      return false;
+    }
+
+    if (this.learningStage === 3) {
+      const inCamp = camp.isPlayerInInteractRange(player);
+      this.campExplainTimer += dt * (inCamp ? 1.5 : 1);
+      if (campActionPerformed || this.campExplainTimer >= 3.2) {
+        this.phase = 'DEFENCE';
+        this.spawnTimer = 0.8;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  getObjectiveInfo() {
+    const cfg = this.getCurrentConfig();
+    if (this.phase === 'LEARNING') {
+      const prompts = [
+        'Move with WASD or Arrow keys',
+        'Press F to activate your lantern',
+        'Approach a supply crate and press E to collect',
+        'Protect the camp (E near camp to stoke fire)',
+      ];
+      return {
+        stepTag: 'STEP 1 • LEARNING',
+        text: prompts[this.learningStage] || prompts[0],
+      };
+    }
+
+    if (cfg.twoStep) {
+      return {
+        stepTag: 'STEP 2 • DEFENCE',
+        text: 'Repel the stalker with light and protect the camp until sunrise',
+      };
+    }
+
+    return {
+      stepTag: `NIGHT ${cfg.night}`,
+      text: cfg.description || 'Protect the camp until sunrise',
+    };
+  }
+
   update(dt) {
+    if (this.phase !== 'DEFENCE') return;
     const cfg = this.getCurrentConfig();
     this.nightElapsed = Math.min(cfg.duration, this.nightElapsed + dt);
   }
