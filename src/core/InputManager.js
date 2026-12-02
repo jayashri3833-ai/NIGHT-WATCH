@@ -22,23 +22,30 @@ export class InputManager {
     this._onWheel = this._handleWheel.bind(this);
     this._onContextMenu = (e) => e.preventDefault();
     this._onBlur = this._handleBlur.bind(this);
+    this._onVisibilityChange = () => {
+      if (document.hidden) this.clearInputs();
+    };
 
-    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keydown', this._onKeyDown, { passive: false });
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
     canvas.addEventListener('mousemove', this._onMouseMove);
     canvas.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('mouseup', this._onMouseUp);
-    canvas.addEventListener('wheel', this._onWheel, { passive: false });
+    window.addEventListener('wheel', this._onWheel, { passive: false });
     canvas.addEventListener('contextmenu', this._onContextMenu);
   }
 
   _handleKeyDown(e) {
     const code = e.code;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+    const tag = e.target?.tagName;
+    const isFormField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+    if (!isFormField && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'Home', 'End'].includes(code)) {
       e.preventDefault();
     }
-    if (!this.keysDown.has(code)) {
+    if (!e.repeat && !this.keysDown.has(code)) {
       this.keysJustPressed.add(code);
     }
     this.keysDown.add(code);
@@ -70,9 +77,15 @@ export class InputManager {
   }
 
   _handleWheel(e) {
+    const scrollableModal = e.target?.closest?.('.modal-card');
+    if (scrollableModal && scrollableModal.scrollHeight > scrollableModal.clientHeight) {
+      return;
+    }
     e.preventDefault();
-    if (e.deltaY < 0) this.wheelDelta += 1;
-    else if (e.deltaY > 0) this.wheelDelta -= 1;
+    if (e.target === this.canvas || e.target?.closest?.('#hud-overlay')) {
+      if (e.deltaY < 0) this.wheelDelta += 1;
+      else if (e.deltaY > 0) this.wheelDelta -= 1;
+    }
   }
 
   _handleBlur() {
@@ -134,10 +147,11 @@ export class InputManager {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.canvas.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
-    this.canvas.removeEventListener('wheel', this._onWheel);
+    window.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
   }
 }

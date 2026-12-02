@@ -66,6 +66,7 @@ export class Game {
       onReturnMenu: () => this.returnToMenu(),
       onNextNight: () => this.startNextNight(),
       onToggleMute: () => this.toggleMute(),
+      onToggleFullscreen: () => this.toggleFullscreen(),
       onSetVolume: (volume) => this.setVolume(volume),
       onTestSound: () => this.testSound(),
       onSelectNight: (nightIndex) => this.selectNight(nightIndex),
@@ -193,6 +194,15 @@ export class Game {
   toggleMute() {
     const muted = this.audio.toggleMute();
     this.hud.syncAudioControls(muted, this.audio.volume);
+  }
+
+  toggleFullscreen() {
+    const target = document.getElementById('game-shell') || document.documentElement;
+    if (!document.fullscreenElement) {
+      target.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
   }
 
   setVolume(volume) {

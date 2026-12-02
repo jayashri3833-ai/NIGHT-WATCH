@@ -132,6 +132,8 @@ export class HUDManager {
 
       btnMuteMenu: document.getElementById('btn-mute-menu'),
       btnMuteHud: document.getElementById('btn-mute-hud'),
+      btnFullscreenHud: document.getElementById('btn-fullscreen-hud'),
+      btnFullscreenMenu: document.getElementById('btn-fullscreen-menu'),
       btnPauseHud: document.getElementById('btn-pause-hud'),
       btnResume: document.getElementById('btn-resume'),
       btnRestartPause: document.getElementById('btn-restart-pause'),
@@ -204,8 +206,38 @@ export class HUDManager {
     this.el.btnRetry?.addEventListener('click', click(() => this.handlers.onRestart()));
     this.el.btnGameOverMenu?.addEventListener('click', click(() => this.handlers.onReturnMenu()));
     this.el.btnMuteMenu?.addEventListener('click', () => this.handlers.onToggleMute());
-    this.el.btnMuteHud?.addEventListener('click', () => this.handlers.onToggleMute());
-    this.el.btnPauseHud?.addEventListener('click', click(() => this.handlers.onPause?.()));
+    this.el.btnMuteHud?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.handlers.onToggleMute();
+    });
+    this.el.btnPauseHud?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.handlers.onUiClick?.();
+      this.handlers.onPause?.();
+    });
+    this.el.btnFullscreenHud?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.handlers.onUiClick?.();
+      this.handlers.onToggleFullscreen?.();
+    });
+    this.el.btnFullscreenMenu?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.handlers.onUiClick?.();
+      this.handlers.onToggleFullscreen?.();
+    });
+    document.addEventListener('fullscreenchange', () => this.syncFullscreenButton());
+    this.syncFullscreenButton();
+  }
+
+  syncFullscreenButton() {
+    const isFull = Boolean(document.fullscreenElement);
+    if (this.el.btnFullscreenHud) {
+      this.el.btnFullscreenHud.textContent = isFull ? '⤢' : '⛶';
+      this.el.btnFullscreenHud.title = isFull ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+    }
+    if (this.el.btnFullscreenMenu) {
+      this.el.btnFullscreenMenu.textContent = isFull ? '⤢ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
+    }
   }
 
   showMenuPanel(panelKey = 'home') {
