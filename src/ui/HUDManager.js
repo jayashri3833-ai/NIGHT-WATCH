@@ -86,6 +86,7 @@ export class HUDManager {
       btnOpenCredits: document.getElementById('btn-open-credits'),
       btnHowtoBack: document.getElementById('btn-howto-back'),
       btnLevelsBack: document.getElementById('btn-levels-back'),
+      btnResetProgress: document.getElementById('btn-reset-progress'),
       btnSoundBack: document.getElementById('btn-sound-back'),
       btnCreditsBack: document.getElementById('btn-credits-back'),
       btnTestSound: document.getElementById('btn-test-sound'),
@@ -116,7 +117,22 @@ export class HUDManager {
     this.el.btnOpenCredits?.addEventListener('click', click(() => this.showMenuPanel('credits')));
 
     this.el.btnHowtoBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
-    this.el.btnLevelsBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
+    this.el.btnLevelsBack?.addEventListener('click', click(() => {
+      this._resetConfirmPending = false;
+      if (this.el.btnResetProgress) this.el.btnResetProgress.textContent = 'RESET PROGRESS';
+      this.showMenuPanel('home');
+    }));
+    this.el.btnResetProgress?.addEventListener('click', () => {
+      this.handlers.onUiClick?.();
+      if (!this._resetConfirmPending) {
+        this._resetConfirmPending = true;
+        this.el.btnResetProgress.textContent = 'CONFIRM RESET?';
+        return;
+      }
+      this._resetConfirmPending = false;
+      this.el.btnResetProgress.textContent = 'RESET PROGRESS';
+      this.handlers.onResetProgress?.();
+    });
     this.el.btnSoundBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
     this.el.btnCreditsBack?.addEventListener('click', click(() => this.showMenuPanel('home')));
 
@@ -172,11 +188,13 @@ export class HUDManager {
 
     listEl.innerHTML = '';
     LEVELS.forEach((cfg, index) => {
-      const isSelected = level.selectedNightIndex === index;
-      const isCleared = cfg.night <= level.maxClearedNight;
+      const isUnlocked = level.isLevelUnlocked(cfg.night);
+      const isCompleted = level.isLevelCompleted(cfg.night);
+      const isSelected = isUnlocked && level.selectedNightIndex === index;
+      const bestNightScore = level.getBestScoreForNight(cfg.night);
 
       const card = document.createElement('div');
-      card.className = `level-card${isSelected ? ' selected' : ''}`;
+      card.className = `level-card${isSelected ? ' selected' : ''}${!isUnlocked ? ' locked' : ''}`;
 
       const info = document.createElement('div');
       info.className = 'level-info';
@@ -188,25 +206,39 @@ export class HUDManager {
       title.textContent = `NIGHT ${cfg.night} — ${cfg.title}`;
       titleRow.appendChild(title);
 
-      if (isCleared) {
-        const clearedTag = document.createElement('span');
-        clearedTag.className = 'level-tag cleared';
-        clearedTag.textContent = 'CLEARED';
-        titleRow.appendChild(clearedTag);
+      const diffTag = document.createElement('span');
+      diffTag.className = 'level-tag difficulty';
+      diffTag.textContent = (cfg.difficulty || 'Normal').toUpperCase();
+      titleRow.appendChild(diffTag);
+
+      const statusTag = document.createElement('span');
+      if (isCompleted) {
+        statusTag.className = 'level-tag cleared';
+        statusTag.textContent = 'COMPLETED';
+      } else if (isUnlocked) {
+        statusTag.className = 'level-tag unlocked';
+        statusTag.textContent = 'UNLOCKED';
+      } else {
+        statusTag.className = 'level-tag locked';
+        statusTag.textContent = 'LOCKED';
       }
+      titleRow.appendChild(statusTag);
 
       const meta = document.createElement('span');
       meta.className = 'level-meta';
-      const threats = [
-        cfg.hasBoss ? 'Elder Nightfiend Boss' : null,
-        cfg.weights.stalker ? 'Stalkers' : null,
-        cfg.weights.crawler ? 'Crawlers' : null,
-        cfg.weights.brute ? 'Brutes' : null,
-      ]
-        .filter(Boolean)
-        .join(' • ');
-      const diffLabel = cfg.difficulty || 'Normal';
-      meta.textContent = `${diffLabel} • ${cfg.duration}s watch • Max ${cfg.maxConcurrent} hostiles • ${threats}`;
+      if (!isUnlocked) {
+        meta.textContent = `Complete Night ${cfg.night - 1} to unlock • ${cfg.duration}s watch`;
+      } else {
+        const threats = [
+          cfg.hasBoss ? 'Elder Nightfiend Boss' : null,
+          cfg.weights.stalker ? 'Stalkers' : null,
+          cfg.weights.crawler ? 'Crawlers' : null,
+          cfg.weights.brute ? 'Brutes' : null,
+        ]
+          .filter(Boolean)
+          .join(' • ');
+        meta.textContent = `${cfg.duration}s watch • ${threats} • Best: ${bestNightScore}`;
+      }
 
       info.appendChild(titleRow);
       info.appendChild(meta);
@@ -214,19 +246,25 @@ export class HUDManager {
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.className = isSelected ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
-      playBtn.textContent = 'PLAY';
-      playBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.handlers.onUiClick?.();
-        this.handlers.onStart(index);
-      });
 
-      card.addEventListener('click', () => {
-        this.handlers.onUiClick?.();
-        this.handlers.onSelectNight?.(index);
-        this._syncSelectedNightText(level);
-        this._renderLevelSelection(level);
-      });
+      if (!isUnlocked) {
+        playBtn.textContent = 'LOCKED';
+        playBtn.disabled = true;
+      } else {
+        playBtn.textContent = isCompleted ? 'REPLAY' : 'PLAY';
+        playBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.handlers.onUiClick?.();
+          this.handlers.onStart(index);
+        });
+
+        card.addEventListener('click', () => {
+          this.handlers.onUiClick?.();
+          this.handlers.onSelectNight?.(index);
+          this._syncSelectedNightText(level);
+          this._renderLevelSelection(level);
+        });
+      }
 
       card.appendChild(info);
       card.appendChild(playBtn);
@@ -269,7 +307,7 @@ export class HUDManager {
     }
   }
 
-  syncStateScreen(state, snapshot) {
+  syncStateScreen(state, snapshot, payload = null) {
     const { level, camp, player, supply } = snapshot;
 
     this.el.hud?.classList.toggle(
@@ -287,7 +325,8 @@ export class HUDManager {
     if (state === GAME_STATES.MENU) {
       this.showMenuPanel('home');
       if (this.el.menuHighScore) {
-        this.el.menuHighScore.textContent = `BEST SCORE: ${level.highScore}`;
+        this.el.menuHighScore.textContent =
+          `BEST SCORE: ${level.highScore} • CLEARED: ${level.getCompletedCount()}/${LEVELS.length}`;
       }
       this._syncSelectedNightText(level);
       this._renderLevelSelection(level);
@@ -299,9 +338,12 @@ export class HUDManager {
         this.el.nightClearTitle.textContent = `NIGHT ${cfg.night} SURVIVED`;
       }
       if (this.el.nightClearSummary) {
+        const unlockMsg = payload?.newlyUnlockedNight
+          ? ` • Night ${payload.newlyUnlockedNight} Unlocked!`
+          : '';
         this.el.nightClearSummary.textContent =
-          `${cfg.title} cleared • Camp Wall: ${Math.round(camp.integrity)}% • ` +
-          `Eliminated: ${level.nightKills} • Supplies: ${supply.totalCollected} • Score: ${level.score}`;
+          `${cfg.title} cleared${unlockMsg} • Camp Wall: ${Math.round(camp.integrity)}% • ` +
+          `Eliminated: ${level.nightKills} • Score: ${level.score}`;
       }
     }
 

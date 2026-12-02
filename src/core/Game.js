@@ -59,12 +59,13 @@ export class Game {
       onSetVolume: (volume) => this.setVolume(volume),
       onTestSound: () => this.testSound(),
       onSelectNight: (nightIndex) => this.selectNight(nightIndex),
+      onResetProgress: () => this.resetProgression(),
       onUiClick: () => this.audio.playUiClick(),
     });
 
-    this.state.onChange((nextState) => {
+    this.state.onChange((nextState, _prevState, payload) => {
       this.input.clearInputs();
-      this.hud.syncStateScreen(nextState, this.getSnapshot());
+      this.hud.syncStateScreen(nextState, this.getSnapshot(), payload);
     });
 
     this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
@@ -134,12 +135,24 @@ export class Game {
   }
 
   selectNight(nightIndex) {
-    this.level.setSelectedNight(nightIndex);
+    if (!this.level.setSelectedNight(nightIndex)) {
+      this.hud.showToast('Complete the previous night to unlock this level!');
+    }
+  }
+
+  resetProgression() {
+    this.level.resetProgress();
+    this.level.reset(0);
+    this.hud.syncStateScreen(this.state.current, this.getSnapshot());
+    this.hud.showToast('Saved progression reset to Night 1');
   }
 
   startNewGame(nightIndex = this.level.selectedNightIndex) {
     this.audio.unlock();
-    this.level.setSelectedNight(nightIndex);
+    if (!this.level.setSelectedNight(nightIndex)) {
+      this.hud.showToast('Complete the previous night to unlock this level!');
+      return;
+    }
     this.level.reset(this.level.selectedNightIndex);
     const cfg = this.level.getCurrentConfig();
 
@@ -176,6 +189,7 @@ export class Game {
   startNextNight() {
     this.audio.unlock();
     this.level.advanceNight();
+    this.level.setSelectedNight(this.level.nightIndex);
     const cfg = this.level.getCurrentConfig();
     this.lighting.reset({
       isOn: cfg.initialLanternOn ?? true,
@@ -334,15 +348,15 @@ export class Game {
       }
 
       this.audio.playNightClear();
-      this.level.markNightCleared();
       const nightBonus = 100 * this.level.getNightNumber();
       const campBonus = Math.round(this.camp.integrity * 0.5);
       this.level.addScore(nightBonus + campBonus);
+      const clearResult = this.level.markNightCleared();
       this.hud.update(this.getSnapshot());
       if (this.level.isFinalNight()) {
-        this.state.transitionTo(GAME_STATES.VICTORY);
+        this.state.transitionTo(GAME_STATES.VICTORY, clearResult);
       } else {
-        this.state.transitionTo(GAME_STATES.NIGHT_COMPLETE);
+        this.state.transitionTo(GAME_STATES.NIGHT_COMPLETE, clearResult);
       }
     }
   }

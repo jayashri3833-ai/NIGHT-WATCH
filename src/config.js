@@ -25,6 +25,7 @@ export const STORAGE_KEYS = Object.freeze({
   MUTED: 'nightwatch_g0153_muted',
   VOLUME: 'nightwatch_g0153_volume',
   MAX_CLEARED_NIGHT: 'nightwatch_g0153_max_cleared_night',
+  PROGRESSION: 'nightwatch_g0153_progression',
 });
 
 export const PLAYER_CONFIG = Object.freeze({

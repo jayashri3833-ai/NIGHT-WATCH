@@ -2,14 +2,20 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH, LEVELS, STORAGE_KEYS } from '../config.js'
 import { clamp } from '../utils/math.js';
 
 /**
- * Manages night progression (Night 1..5), spawn pacing, dawn timer,
- * score tracking, and static arena cover obstacles.
+ * Manages six-level progression (Night 1..6), unlock status, localStorage persistence,
+ * spawn pacing, dawn timer, per-level & overall score tracking, and static obstacles.
  */
 export class LevelManager {
   constructor() {
     this.obstacles = this._buildArenaObstacles();
     this.highScore = this._loadHighScore();
-    this.maxClearedNight = this._loadMaxClearedNight();
+    this.unlockedNight = 1;
+    this.completedNights = new Set();
+    this.bestScores = {};
+    this._loadProgression();
+    this.maxClearedNight = this.completedNights.size
+      ? Math.max(...this.completedNights)
+      : 0;
     this.selectedNightIndex = 0;
     this.reset();
   }
@@ -30,20 +36,85 @@ export class LevelManager {
     }
   }
 
-  _loadMaxClearedNight() {
+  _loadProgression() {
     try {
-      return Number(localStorage.getItem(STORAGE_KEYS.MAX_CLEARED_NIGHT) || 0) || 0;
+      const raw = localStorage.getItem(STORAGE_KEYS.PROGRESSION);
+      if (!raw) {
+        this.unlockedNight = 1;
+        this.completedNights = new Set();
+        this.bestScores = {};
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      const unlocked = Number(parsed?.unlockedNight);
+      this.unlockedNight = Number.isFinite(unlocked)
+        ? clamp(Math.floor(unlocked), 1, LEVELS.length)
+        : 1;
+
+      const completedList = Array.isArray(parsed?.completedNights)
+        ? parsed.completedNights
+            .map((n) => Number(n))
+            .filter((n) => Number.isInteger(n) && n >= 1 && n <= LEVELS.length)
+        : [];
+      this.completedNights = new Set(completedList);
+
+      const scoresObj = parsed?.bestScores && typeof parsed.bestScores === 'object'
+        ? parsed.bestScores
+        : {};
+      this.bestScores = {};
+      for (const [k, v] of Object.entries(scoresObj)) {
+        const nightNum = Number(k);
+        const scoreVal = Number(v);
+        if (Number.isInteger(nightNum) && nightNum >= 1 && nightNum <= LEVELS.length && Number.isFinite(scoreVal)) {
+          this.bestScores[nightNum] = Math.max(0, Math.floor(scoreVal));
+        }
+      }
     } catch {
-      return 0;
+      this.unlockedNight = 1;
+      this.completedNights = new Set();
+      this.bestScores = {};
     }
   }
 
-  _saveMaxClearedNight() {
+  _saveProgression() {
     try {
+      const payload = {
+        unlockedNight: this.unlockedNight,
+        completedNights: Array.from(this.completedNights).sort((a, b) => a - b),
+        bestScores: this.bestScores,
+      };
+      localStorage.setItem(STORAGE_KEYS.PROGRESSION, JSON.stringify(payload));
       localStorage.setItem(STORAGE_KEYS.MAX_CLEARED_NIGHT, String(this.maxClearedNight));
     } catch {
       // Ignore storage errors.
     }
+  }
+
+  resetProgress() {
+    this.unlockedNight = 1;
+    this.completedNights = new Set();
+    this.bestScores = {};
+    this.maxClearedNight = 0;
+    this.highScore = 0;
+    this.selectedNightIndex = 0;
+    this._saveHighScore();
+    this._saveProgression();
+  }
+
+  isLevelUnlocked(nightNumber) {
+    return nightNumber >= 1 && nightNumber <= this.unlockedNight;
+  }
+
+  isLevelCompleted(nightNumber) {
+    return this.completedNights.has(nightNumber);
+  }
+
+  getBestScoreForNight(nightNumber) {
+    return this.bestScores[nightNumber] || 0;
+  }
+
+  getCompletedCount() {
+    return this.completedNights.size;
   }
 
   _buildArenaObstacles() {
@@ -65,11 +136,19 @@ export class LevelManager {
   }
 
   setSelectedNight(index) {
-    this.selectedNightIndex = clamp(index, 0, LEVELS.length - 1);
+    const safeIndex = clamp(index, 0, LEVELS.length - 1);
+    const targetNight = LEVELS[safeIndex].night;
+    if (!this.isLevelUnlocked(targetNight)) {
+      return false;
+    }
+    this.selectedNightIndex = safeIndex;
+    return true;
   }
 
   reset(startNightIndex = 0) {
-    this.nightIndex = clamp(startNightIndex, 0, LEVELS.length - 1);
+    const safeIndex = clamp(startNightIndex, 0, LEVELS.length - 1);
+    const unlockedCap = clamp(this.unlockedNight - 1, 0, LEVELS.length - 1);
+    this.nightIndex = Math.min(safeIndex, unlockedCap);
     this.score = 0;
     this.totalKills = 0;
     this.startCurrentNight();
@@ -79,6 +158,7 @@ export class LevelManager {
     const cfg = this.getCurrentConfig();
     this.nightElapsed = 0;
     this.nightKills = 0;
+    this.nightScore = 0;
     this.spawnTimer = cfg.twoStep ? 0.8 : 1.0;
     this.phase = cfg.twoStep ? 'LEARNING' : 'DEFENCE';
     this.learningStage = 0;
@@ -130,10 +210,21 @@ export class LevelManager {
 
   markNightCleared() {
     const nightNum = this.getNightNumber();
+    const wasCompleted = this.completedNights.has(nightNum);
+    this.completedNights.add(nightNum);
     if (nightNum > this.maxClearedNight) {
       this.maxClearedNight = nightNum;
-      this._saveMaxClearedNight();
     }
+    if (this.nightScore > (this.bestScores[nightNum] || 0)) {
+      this.bestScores[nightNum] = this.nightScore;
+    }
+    let newlyUnlockedNight = null;
+    if (nightNum < LEVELS.length && this.unlockedNight < nightNum + 1) {
+      this.unlockedNight = nightNum + 1;
+      newlyUnlockedNight = this.unlockedNight;
+    }
+    this._saveProgression();
+    return { wasCompleted, newlyUnlockedNight };
   }
 
   getCurrentConfig() {
@@ -324,9 +415,19 @@ export class LevelManager {
 
   addScore(points) {
     this.score += points;
+    this.nightScore = (this.nightScore || 0) + points;
+    const nightNum = this.getNightNumber();
+    let progressionChanged = false;
+    if (this.nightScore > (this.bestScores[nightNum] || 0)) {
+      this.bestScores[nightNum] = this.nightScore;
+      progressionChanged = true;
+    }
     if (this.score > this.highScore) {
       this.highScore = this.score;
       this._saveHighScore();
+    }
+    if (progressionChanged) {
+      this._saveProgression();
     }
   }
 }
