@@ -32,19 +32,27 @@ export class SupplyManager {
   /**
    * Places a limited set of predefined tactical caches around the clearing at night start.
    */
-  spawnNightCaches(camp, obstacles = []) {
+  spawnNightCaches(camp, obstacles = [], levelCfg = null) {
     this.drops = [];
     this.periodicSpawnsThisNight = 0;
-    this.spawnTimer = SUPPLY_CONFIG.spawnInterval;
+    this.spawnTimer = levelCfg?.powerOutage ? 9.5 : SUPPLY_CONFIG.spawnInterval;
+    this.batteryBias = Boolean(levelCfg?.powerOutage);
 
     const cx = CANVAS_WIDTH / 2;
     const cy = CANVAS_HEIGHT / 2;
-    const presetSpots = [
-      { x: cx - 220, y: cy + 72, type: 'fuel' },
-      { x: cx + 230, y: cy - 68, type: 'scrap' },
-      { x: cx - 340, y: cy - 165, type: 'medkit' },
-      { x: cx + 335, y: cy + 175, type: 'ammo' },
-    ];
+    const presetSpots = levelCfg?.powerOutage
+      ? [
+          { x: cx - 220, y: cy + 72, type: 'fuel' },
+          { x: cx + 230, y: cy - 68, type: 'fuel' },
+          { x: cx - 340, y: cy - 165, type: 'scrap' },
+          { x: cx + 335, y: cy + 175, type: 'ammo' },
+        ]
+      : [
+          { x: cx - 220, y: cy + 72, type: 'fuel' },
+          { x: cx + 230, y: cy - 68, type: 'scrap' },
+          { x: cx - 340, y: cy - 165, type: 'medkit' },
+          { x: cx + 335, y: cy + 175, type: 'ammo' },
+        ];
 
     for (const spot of presetSpots) {
       if (this._isSpotClear(spot.x, spot.y, camp, obstacles)) {
@@ -113,7 +121,7 @@ export class SupplyManager {
   _pickDropType() {
     const weights = {};
     for (const [key, def] of Object.entries(SUPPLY_CONFIG.types)) {
-      weights[key] = def.weight;
+      weights[key] = this.batteryBias && key === 'fuel' ? def.weight * 1.9 : def.weight;
     }
     return pickWeighted(weights) || 'ammo';
   }

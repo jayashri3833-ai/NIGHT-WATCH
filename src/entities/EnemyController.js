@@ -128,17 +128,20 @@ export class EnemyController {
     }
 
     const isEasyFirstNight = nightNumber === 1;
+    const isBlackout = lighting.isBlackout();
 
     for (const enemy of this.enemies) {
-      if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
-      if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
-      if (enemy.attackAnimTimer > 0) enemy.attackAnimTimer = Math.max(0, enemy.attackAnimTimer - dt);
-
       enemy.illumination = lighting.getIlluminationAt(enemy.x, enemy.y, player, camp);
       enemy.inLanternBeam = lighting.isInLanternCone(enemy.x, enemy.y, player);
       enemy.isLightStaggered = false;
       enemy.isVulnerable = enemy.inLanternBeam || enemy.illumination >= 0.35;
       enemy.isRetreating = false;
+      enemy.isEnragedInDark = isBlackout || (lighting.outageEnabled && enemy.illumination < 0.25);
+
+      const cooldownRate = enemy.isEnragedInDark ? 1.45 : 1;
+      if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt * cooldownRate);
+      if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+      if (enemy.attackAnimTimer > 0) enemy.attackAnimTimer = Math.max(0, enemy.attackAnimTimer - dt);
 
       const target = this._chooseTarget(enemy, player, camp, nightNumber);
       const angle = angleBetween(enemy.x, enemy.y, target.x, target.y);
@@ -170,6 +173,9 @@ export class EnemyController {
         } else if (enemy.inLanternBeam) {
           enemy.isLightStaggered = true;
         }
+      } else if (enemy.isEnragedInDark) {
+        // Increased aggression during blackout / Power Outage darkness
+        speedMult = isBlackout ? 1.28 : 1.18;
       } else if (enemy.type === 'stalker' && enemy.illumination < 0.2) {
         // Forest Stalkers surge faster in deep darkness
         speedMult = 1.15;

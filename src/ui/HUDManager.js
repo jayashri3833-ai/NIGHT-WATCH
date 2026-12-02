@@ -59,6 +59,9 @@ export class HUDManager {
       hudObjective: document.getElementById('hud-objective'),
       valStepTag: document.getElementById('val-step-tag'),
       valObjective: document.getElementById('val-objective'),
+      hudBlackout: document.getElementById('hud-blackout'),
+      valBlackoutText: document.getElementById('val-blackout-text'),
+      barBlackout: document.getElementById('bar-blackout'),
       menuHighScore: document.getElementById('menu-highscore'),
       menuSelectedNight: document.getElementById('menu-selected-night'),
       levelSelectList: document.getElementById('level-select-list'),
@@ -353,9 +356,38 @@ export class HUDManager {
       );
     }
     if (this.el.valLantern) {
-      this.el.valLantern.textContent = lighting.isOn
-        ? `${Math.round(lanternPct)}% ${lighting.getModeLabel()}`
-        : `OFF ${Math.round(lanternPct)}%`;
+      this.el.valLantern.textContent = lighting.isBlackout()
+        ? `OUTAGE ${Math.round(lanternPct)}%`
+        : lighting.isOn
+          ? `${Math.round(lanternPct)}% ${lighting.getModeLabel()}`
+          : `OFF ${Math.round(lanternPct)}%`;
+    }
+
+    if (this.el.hudBlackout && this.el.valBlackoutText && this.el.barBlackout) {
+      if (!lighting.outageEnabled) {
+        this.el.hudBlackout.classList.add('hidden');
+      } else {
+        this.el.hudBlackout.classList.remove('hidden');
+        this.el.hudBlackout.classList.toggle('warning', lighting.blackoutState === 'WARNING');
+        this.el.hudBlackout.classList.toggle('active', lighting.blackoutState === 'ACTIVE');
+
+        if (lighting.blackoutState === 'WARNING') {
+          this.el.valBlackoutText.textContent =
+            `POWER SURGE WARNING — BLACKOUT IN ${lighting.blackoutTimer.toFixed(1)}s`;
+          const pct = (lighting.blackoutTimer / lighting.blackoutWarningDuration) * 100;
+          this.el.barBlackout.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        } else if (lighting.blackoutState === 'ACTIVE') {
+          this.el.valBlackoutText.textContent =
+            `BLACKOUT ACTIVE — RESTORING IN ${lighting.blackoutTimer.toFixed(1)}s`;
+          const pct = (lighting.blackoutTimer / lighting.blackoutDuration) * 100;
+          this.el.barBlackout.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        } else {
+          this.el.valBlackoutText.textContent =
+            `GRID UNSTABLE — NEXT BLACKOUT IN ${Math.ceil(lighting.blackoutTimer)}s`;
+          const pct = (lighting.blackoutTimer / lighting.blackoutInterval) * 100;
+          this.el.barBlackout.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        }
+      }
     }
 
     if (this.el.barCampHp) this.el.barCampHp.style.width = `${campHpPct}%`;

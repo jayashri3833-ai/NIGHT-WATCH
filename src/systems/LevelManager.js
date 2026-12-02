@@ -184,6 +184,13 @@ export class LevelManager {
       };
     }
 
+    if (cfg.powerOutage && this.isNightComplete()) {
+      return {
+        stepTag: 'RESTORE LANTERN',
+        text: `Turn lantern ON (F) with >= ${cfg.restoreTargetFuel || 25}% energy (R / Battery) to complete the watch!`,
+      };
+    }
+
     return {
       stepTag: `NIGHT ${cfg.night}`,
       text: cfg.objective || cfg.description || 'Protect the camp until sunrise',

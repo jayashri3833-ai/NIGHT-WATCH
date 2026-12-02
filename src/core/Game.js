@@ -144,15 +144,22 @@ export class Game {
     this.lighting.reset({
       isOn: cfg.initialLanternOn ?? true,
       fuel: cfg.initialLanternFuel ?? LANTERN_CONFIG.maxFuel,
+      powerOutage: cfg.powerOutage,
+      drainMult: cfg.lanternDrainMult ?? 1,
+      blackoutInterval: cfg.blackoutInterval ?? 17,
+      blackoutWarningDuration: cfg.blackoutWarningDuration ?? 4.0,
+      blackoutDuration: cfg.blackoutDuration ?? 5.5,
+      restoreTargetFuel: cfg.restoreTargetFuel ?? 25,
     });
     this.supply.reset(cfg.initialSupplies || null);
     this.player.reset();
     this.enemyController.reset();
-    this.supply.spawnNightCaches(this.camp, this.level.obstacles);
+    this.supply.spawnNightCaches(this.camp, this.level.obstacles, cfg);
     this.hazards.spawnForLevel(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.restorePromptShown = false;
 
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
@@ -163,12 +170,25 @@ export class Game {
     this.audio.unlock();
     this.level.advanceNight();
     const cfg = this.level.getCurrentConfig();
+    this.lighting.reset({
+      isOn: cfg.initialLanternOn ?? true,
+      fuel: cfg.powerOutage
+        ? Math.min(this.lighting.fuel, cfg.initialLanternFuel ?? 64)
+        : this.lighting.fuel,
+      powerOutage: cfg.powerOutage,
+      drainMult: cfg.lanternDrainMult ?? 1,
+      blackoutInterval: cfg.blackoutInterval ?? 17,
+      blackoutWarningDuration: cfg.blackoutWarningDuration ?? 4.0,
+      blackoutDuration: cfg.blackoutDuration ?? 5.5,
+      restoreTargetFuel: cfg.restoreTargetFuel ?? 25,
+    });
     this.enemyController.reset();
-    this.supply.spawnNightCaches(this.camp, this.level.obstacles);
+    this.supply.spawnNightCaches(this.camp, this.level.obstacles, cfg);
     this.hazards.spawnForLevel(cfg);
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.restorePromptShown = false;
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
@@ -200,7 +220,13 @@ export class Game {
     const isDefence = this.level.phase === 'DEFENCE';
     this.level.update(dt);
     this.camp.update(dt, isDefence);
-    this.lighting.update(dt, this.supply, isDefence);
+    const outageEvents = this.lighting.update(
+      dt,
+      this.supply,
+      isDefence,
+      !this.level.isNightComplete()
+    );
+    this._processOutageEvents(outageEvents);
     if (isDefence) {
       this.supply.update(dt, this.camp, this.level.obstacles);
       this.hazards.update(dt, this.camp);
@@ -260,6 +286,14 @@ export class Game {
     }
 
     if (this.level.isNightComplete()) {
+      if (!this.lighting.isLanternRestored()) {
+        if (!this.restorePromptShown) {
+          this.restorePromptShown = true;
+          this.hud.showToast('Sunrise here! Restore lantern ON (>=25%) to complete the watch!');
+        }
+        return;
+      }
+
       this.audio.playNightClear();
       this.level.markNightCleared();
       const nightBonus = 100 * this.level.getNightNumber();
@@ -271,6 +305,24 @@ export class Game {
       } else {
         this.state.transitionTo(GAME_STATES.NIGHT_COMPLETE);
       }
+    }
+  }
+
+  _processOutageEvents(events) {
+    if (events.warningStarted) {
+      this.audio.playOutageWarning();
+      this._spawnBurst(this.camp.fireX, this.camp.fireY, '#38bdf8', 10, 115);
+      this.hud.showToast('Power failure warning — blackout imminent!');
+    }
+    if (events.blackoutStarted) {
+      this.audio.playBlackoutStart();
+      this._spawnBurst(this.camp.fireX, this.camp.fireY, '#f87171', 12, 130);
+      this.hud.showToast('BLACKOUT! Hostiles grow aggressive in the dark!');
+    }
+    if (events.powerRestored) {
+      this.audio.playPowerRestore();
+      this._spawnBurst(this.camp.fireX, this.camp.fireY, '#fde047', 12, 120);
+      this.hud.showToast('Power restored — check your lantern!');
     }
   }
 
@@ -298,9 +350,12 @@ export class Game {
       this.hud.flashSupply(drop.type);
 
       if (drop.type === 'fuel') {
-        const restored = this.lighting.refuel(LANTERN_CONFIG.pickupEnergyRestore);
+        const restoreAmt = this.lighting.outageEnabled
+          ? 35
+          : LANTERN_CONFIG.pickupEnergyRestore;
+        const restored = this.lighting.refuel(restoreAmt);
         const text = restored
-          ? `+${drop.amount} ${drop.label} (+${LANTERN_CONFIG.pickupEnergyRestore}% Light)`
+          ? `+${drop.amount} ${drop.label} (+${restoreAmt}% Light)`
           : `+${drop.amount} ${drop.label}`;
         this._spawnFloatingText(drop.x, drop.y - 12, text, drop.color);
         this.hud.showToast(`Collected ${text}`);

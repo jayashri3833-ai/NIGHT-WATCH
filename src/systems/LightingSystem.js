@@ -11,7 +11,16 @@ export class LightingSystem {
     this.reset();
   }
 
-  reset({ isOn = true, fuel = this.maxFuel } = {}) {
+  reset({
+    isOn = true,
+    fuel = this.maxFuel,
+    powerOutage = false,
+    drainMult = 1,
+    blackoutInterval = 17,
+    blackoutWarningDuration = 4.0,
+    blackoutDuration = 5.5,
+    restoreTargetFuel = 25,
+  } = {}) {
     this.isOn = isOn;
     this.isFocused = false;
     this.fuel = clamp(fuel, 0, this.maxFuel);
@@ -20,14 +29,40 @@ export class LightingSystem {
     this.currentConeRange = this.isOn ? LANTERN_CONFIG.normalRange : 0;
     this.flickerTimer = 0;
     this.flickerIntensity = 1;
+    this.campFlickerFactor = 1;
     this.muzzleFlashes = [];
+
+    // Power Outage state (Level 3)
+    this.outageEnabled = Boolean(powerOutage);
+    this.drainMultiplier = drainMult;
+    this.blackoutInterval = blackoutInterval;
+    this.blackoutWarningDuration = blackoutWarningDuration;
+    this.blackoutDuration = blackoutDuration;
+    this.restoreTargetFuel = restoreTargetFuel;
+    this.blackoutState = 'NONE'; // 'NONE' | 'WARNING' | 'ACTIVE'
+    this.blackoutTimer = this.outageEnabled ? 11.0 : 0;
+    this.flickerDipTimer = 0;
   }
 
   getLevelConfig() {
     return LANTERN_CONFIG.levels[this.radiusLevelIndex] || LANTERN_CONFIG.levels[1];
   }
 
+  isBlackout() {
+    return this.outageEnabled && this.blackoutState === 'ACTIVE';
+  }
+
+  isLanternRestored() {
+    if (!this.outageEnabled) return true;
+    return !this.isBlackout() && this.isOn && this.fuel >= this.restoreTargetFuel;
+  }
+
+  getCampFlickerFactor() {
+    return this.campFlickerFactor;
+  }
+
   getModeLabel() {
+    if (this.isBlackout()) return 'OUTAGE';
     if (!this.isOn || this.fuel <= 0) return 'OFF';
     if (this.isFocused) return 'FOCUS';
     return this.getLevelConfig().label;
@@ -68,15 +103,15 @@ export class LightingSystem {
       return { performed: false, message: 'Lantern energy is already full' };
     }
     if (!supplyManager || !supplyManager.consume('fuel', 1)) {
-      return { performed: false, message: 'No fuel canisters left to refuel lantern' };
+      return { performed: false, message: 'No batteries left to restore lantern' };
     }
     this.fuel = clamp(this.fuel + LANTERN_CONFIG.refuelGainPerUnit, 0, this.maxFuel);
-    if (!this.isOn) {
+    if (!this.isOn && !this.isBlackout()) {
       this.isOn = true;
     }
     return {
       performed: true,
-      message: `Lantern refueled (+${LANTERN_CONFIG.refuelGainPerUnit}% light)`,
+      message: `Lantern restored (+${LANTERN_CONFIG.refuelGainPerUnit}% energy)`,
     };
   }
 
@@ -85,11 +120,11 @@ export class LightingSystem {
   }
 
   getAuraRadius() {
-    return this.currentAuraRadius * (this.isOn ? 0.85 + 0.15 * this.flickerIntensity : 1);
+    return this.currentAuraRadius * (this.isOn && !this.isBlackout() ? 0.85 + 0.15 * this.flickerIntensity : 1);
   }
 
   getActiveConeParams() {
-    if (!this.isOn || this.fuel <= 0) {
+    if (this.isBlackout() || !this.isOn || this.fuel <= 0) {
       return { active: false, range: 0, halfAngle: 0 };
     }
     return {
@@ -99,19 +134,62 @@ export class LightingSystem {
     };
   }
 
-  update(dt, supplyManager, burnEnabled = true) {
+  update(dt, supplyManager, burnEnabled = true, allowNewBlackouts = true) {
     this.flickerTimer += dt * 19;
     const levelCfg = this.getLevelConfig();
+    const outageEvents = {
+      warningStarted: false,
+      blackoutStarted: false,
+      powerRestored: false,
+    };
 
-    if (this.isOn) {
+    // Power Outage state machine (Level 3)
+    if (this.outageEnabled && burnEnabled) {
+      this.blackoutTimer -= dt;
+      if (this.blackoutState === 'NONE') {
+        if (this.blackoutTimer <= 0) {
+          if (allowNewBlackouts) {
+            this.blackoutState = 'WARNING';
+            this.blackoutTimer = this.blackoutWarningDuration;
+            outageEvents.warningStarted = true;
+          } else {
+            this.blackoutTimer = 5.0;
+          }
+        }
+      } else if (this.blackoutState === 'WARNING') {
+        if (this.blackoutTimer <= 0) {
+          this.blackoutState = 'ACTIVE';
+          this.blackoutTimer = this.blackoutDuration;
+          this.isFocused = false;
+          outageEvents.blackoutStarted = true;
+        }
+      } else if (this.blackoutState === 'ACTIVE') {
+        if (this.blackoutTimer <= 0) {
+          this.blackoutState = 'NONE';
+          this.blackoutTimer = this.blackoutInterval;
+          outageEvents.powerRestored = true;
+        }
+      }
+
+      if (this.flickerDipTimer > 0) {
+        this.flickerDipTimer = Math.max(0, this.flickerDipTimer - dt);
+      } else if (Math.random() < (this.blackoutState === 'WARNING' ? 0.08 : 0.025)) {
+        this.flickerDipTimer = 0.09 + Math.random() * 0.08;
+      }
+    }
+
+    const activeBlackout = this.isBlackout();
+
+    if (this.isOn && !activeBlackout) {
       if (burnEnabled) {
-        const burnRate = this.isFocused
+        const baseRate = this.isFocused
           ? LANTERN_CONFIG.burnFocusPerSec
           : LANTERN_CONFIG.burnNormalPerSec * levelCfg.drainMult;
+        const burnRate = baseRate * this.drainMultiplier;
         this.fuel = Math.max(0, this.fuel - burnRate * dt);
       }
 
-      // Auto-consume 1 fuel canister if lantern runs dry while carrying fuel.
+      // Auto-consume 1 fuel/battery if lantern runs dry while carrying one.
       if (this.fuel <= 0 && supplyManager && supplyManager.canAfford('fuel', 1)) {
         supplyManager.consume('fuel', 1);
         this.fuel = LANTERN_CONFIG.refuelGainPerUnit;
@@ -121,24 +199,44 @@ export class LightingSystem {
         this.isOn = false;
         this.isFocused = false;
       }
-    } else if (burnEnabled) {
+    } else if (burnEnabled && !activeBlackout) {
       // Dynamo trickle-charge when lantern is switched off during active defence.
       this.fuel = clamp(this.fuel + LANTERN_CONFIG.passiveRechargePerSec * dt, 0, this.maxFuel);
     }
 
-    if (this.isOn && this.fuel < LANTERN_CONFIG.lowFuelThreshold) {
+    // Flicker calculation (low fuel + Power Outage instability)
+    let baseFlicker = 1;
+    if (this.isOn && !activeBlackout && this.fuel < LANTERN_CONFIG.lowFuelThreshold) {
       const lowRatio = this.fuel / LANTERN_CONFIG.lowFuelThreshold;
       const wave = 0.65 + 0.35 * Math.sin(this.flickerTimer) * Math.cos(this.flickerTimer * 0.7);
-      this.flickerIntensity = clamp(lowRatio * 0.6 + wave * 0.4, 0.28, 1);
+      baseFlicker = clamp(lowRatio * 0.6 + wave * 0.4, 0.28, 1);
+    }
+
+    if (this.outageEnabled) {
+      if (activeBlackout) {
+        this.flickerIntensity = 0.28;
+        this.campFlickerFactor = 0.36;
+      } else {
+        const surgeWave = 0.84 + 0.16 * Math.sin(this.flickerTimer * 1.35) * Math.cos(this.flickerTimer * 0.83);
+        const warningDrop = this.blackoutState === 'WARNING' ? 0.72 + 0.28 * Math.sin(this.flickerTimer * 2.4) : 1;
+        const dipMult = this.flickerDipTimer > 0 ? 0.52 : 1;
+        const unstable = clamp(surgeWave * warningDrop * dipMult, 0.34, 1);
+        this.flickerIntensity = Math.min(baseFlicker, unstable);
+        this.campFlickerFactor = clamp(unstable * 0.95, 0.42, 1);
+      }
     } else {
-      this.flickerIntensity = 1;
+      this.flickerIntensity = baseFlicker;
+      this.campFlickerFactor = 1;
     }
 
     // Smoothly interpolate circular aura & directional beam range toward target mode
-    const targetAura = this.isOn && this.fuel > 0
+    const lanternLit = this.isOn && this.fuel > 0 && !activeBlackout;
+    const targetAura = lanternLit
       ? LANTERN_CONFIG.personalAuraRadius * (this.isFocused ? 0.92 : levelCfg.auraMult)
-      : LANTERN_CONFIG.offAuraRadius;
-    const targetRange = this.isOn && this.fuel > 0
+      : activeBlackout
+        ? 30
+        : LANTERN_CONFIG.offAuraRadius;
+    const targetRange = lanternLit
       ? (this.isFocused ? LANTERN_CONFIG.focusRange : LANTERN_CONFIG.normalRange * levelCfg.radiusMult)
       : 0;
 
@@ -152,6 +250,8 @@ export class LightingSystem {
         this.muzzleFlashes.splice(i, 1);
       }
     }
+
+    return outageEvents;
   }
 
   isInLanternCone(px, py, player) {
@@ -167,20 +267,20 @@ export class LightingSystem {
   getIlluminationAt(px, py, player, camp) {
     let light = 0;
 
-    // Campfire radial glow
+    // Campfire / main camp lantern radial glow (dims & flickers during Power Outage)
     const fireX = camp.fireX ?? camp.x;
     const fireY = camp.fireY ?? camp.y;
-    const campRadius = camp.getLightRadius();
+    const campRadius = camp.getLightRadius() * this.getCampFlickerFactor();
     const campDist = distance(px, py, fireX, fireY);
     if (campDist < campRadius) {
-      light = Math.max(light, 1 - campDist / campRadius);
+      light = Math.max(light, (1 - campDist / campRadius) * (this.isBlackout() ? 0.55 : 1));
     }
 
     // Player adjustable circular lantern aura
     const playerDist = distance(px, py, player.x, player.y);
     const auraRadius = this.getAuraRadius();
     if (playerDist < auraRadius) {
-      const auraStrength = this.isOn ? 0.85 : 0.48;
+      const auraStrength = this.isOn && !this.isBlackout() ? 0.85 * this.flickerIntensity : 0.42;
       light = Math.max(light, auraStrength * (1 - playerDist / auraRadius));
     }
 

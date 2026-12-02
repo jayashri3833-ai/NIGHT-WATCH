@@ -138,6 +138,18 @@ export class AudioManager {
     this._playTone({ type: 'triangle', freqStart: 392, freqEnd: 659, duration: 0.35, gain: 0.14 });
   }
 
+  playOutageWarning() {
+    this._playTone({ type: 'sawtooth', freqStart: 420, freqEnd: 280, duration: 0.22, gain: 0.11 });
+  }
+
+  playBlackoutStart() {
+    this._playTone({ type: 'sawtooth', freqStart: 240, freqEnd: 52, duration: 0.38, gain: 0.16 });
+  }
+
+  playPowerRestore() {
+    this._playTone({ type: 'triangle', freqStart: 260, freqEnd: 560, duration: 0.26, gain: 0.13 });
+  }
+
   playGameOver() {
     this._playTone({ type: 'sawtooth', freqStart: 200, freqEnd: 45, duration: 0.48, gain: 0.18 });
   }

@@ -741,9 +741,12 @@ export class Renderer {
     const { player, camp, lighting, level } = snapshot;
     const lctx = this.lightCtx;
 
-    // Slight brightening as dawn approaches
+    // Slight brightening as dawn approaches; deepens during Power Outage blackout
     const dawnFactor = level.getDawnProgress();
-    const darknessAlpha = clamp(0.89 - dawnFactor * 0.14, 0.68, 0.9);
+    const isBlackout = lighting.isBlackout();
+    const darknessAlpha = isBlackout
+      ? 0.94
+      : clamp(0.89 - dawnFactor * 0.14 + (1 - lighting.getCampFlickerFactor()) * 0.06, 0.68, 0.93);
 
     lctx.save();
     lctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -753,13 +756,14 @@ export class Renderer {
     // Punch light cutouts using destination-out
     lctx.globalCompositeOperation = 'destination-out';
 
-    // 1. Campfire cutout
+    // 1. Campfire / main camp lantern cutout (flickers & dims during Power Outage)
     const fx = camp.fireX ?? camp.x;
     const fy = camp.fireY ?? camp.y;
-    const campRadius = camp.getLightRadius();
+    const campFlicker = lighting.getCampFlickerFactor();
+    const campRadius = Math.max(46, camp.getLightRadius() * campFlicker);
     const campMask = lctx.createRadialGradient(fx, fy, 14, fx, fy, campRadius);
-    campMask.addColorStop(0, 'rgba(0, 0, 0, 1)');
-    campMask.addColorStop(0.65, 'rgba(0, 0, 0, 0.72)');
+    campMask.addColorStop(0, `rgba(0, 0, 0, ${isBlackout ? 0.58 : 1})`);
+    campMask.addColorStop(0.65, `rgba(0, 0, 0, ${(0.72 * campFlicker).toFixed(3)})`);
     campMask.addColorStop(1, 'rgba(0, 0, 0, 0)');
     lctx.fillStyle = campMask;
     lctx.beginPath();
@@ -768,7 +772,7 @@ export class Renderer {
 
     // 2. Player adjustable circular lantern aura
     const auraR = lighting.getAuraRadius();
-    const auraAlpha = lighting.isOn ? 0.92 * lighting.flickerIntensity : 0.65;
+    const auraAlpha = lighting.isOn && !isBlackout ? 0.92 * lighting.flickerIntensity : 0.55;
     const auraMask = lctx.createRadialGradient(player.x, player.y, 6, player.x, player.y, auraR);
     auraMask.addColorStop(0, `rgba(0, 0, 0, ${auraAlpha})`);
     auraMask.addColorStop(0.6, `rgba(0, 0, 0, ${(auraAlpha * 0.62).toFixed(3)})`);
@@ -823,18 +827,18 @@ export class Renderer {
     // Composite darkness mask onto main canvas
     ctx.drawImage(this.lightCanvas, 0, 0);
 
-    // Subtle warm additive tint for campfire & lantern beam
+    // Subtle warm additive tint for campfire & lantern beam (flickers during Power Outage)
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     const warmCamp = ctx.createRadialGradient(fx, fy, 6, fx, fy, campRadius * 0.85);
-    warmCamp.addColorStop(0, 'rgba(251, 146, 60, 0.22)');
+    warmCamp.addColorStop(0, `rgba(251, 146, 60, ${(0.22 * campFlicker).toFixed(3)})`);
     warmCamp.addColorStop(1, 'rgba(251, 146, 60, 0)');
     ctx.fillStyle = warmCamp;
     ctx.beginPath();
     ctx.arc(fx, fy, campRadius * 0.85, 0, Math.PI * 2);
     ctx.fill();
 
-    if (lighting.isOn) {
+    if (lighting.isOn && !isBlackout) {
       const warmAura = ctx.createRadialGradient(player.x, player.y, 4, player.x, player.y, auraR);
       warmAura.addColorStop(0, `rgba(251, 191, 36, ${0.16 * lighting.flickerIntensity})`);
       warmAura.addColorStop(1, 'rgba(251, 191, 36, 0)');
@@ -842,6 +846,18 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(player.x, player.y, auraR, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Flickering electric surge spark arcs around camp during outage warning/dip
+    if (lighting.outageEnabled && (lighting.blackoutState === 'WARNING' || lighting.flickerDipTimer > 0)) {
+      ctx.strokeStyle = lighting.blackoutState === 'WARNING'
+        ? 'rgba(56, 189, 248, 0.55)'
+        : 'rgba(250, 204, 21, 0.45)';
+      ctx.lineWidth = 1.8;
+      const pulseR = 26 + Math.abs(Math.sin(lighting.flickerTimer * 1.4)) * 18;
+      ctx.beginPath();
+      ctx.arc(fx, fy, pulseR, lighting.flickerTimer * 0.7, lighting.flickerTimer * 0.7 + Math.PI * 0.9);
+      ctx.stroke();
     }
 
     if (cone.active) {
@@ -876,10 +892,15 @@ export class Renderer {
       const forwardX = cos * (enemy.radius * 0.4);
       const forwardY = sin * (enemy.radius * 0.4);
 
-      ctx.fillStyle = enemy.type === 'brute' ? 'rgba(251, 146, 60, 0.72)' : 'rgba(248, 113, 113, 0.72)';
+      ctx.fillStyle = enemy.isEnragedInDark
+        ? 'rgba(239, 68, 68, 0.95)'
+        : enemy.type === 'brute'
+          ? 'rgba(251, 146, 60, 0.72)'
+          : 'rgba(248, 113, 113, 0.72)';
+      const eyeR = enemy.isEnragedInDark ? 2.4 : 1.8;
       ctx.beginPath();
-      ctx.arc(enemy.x + forwardX + perpX, enemy.y + forwardY + perpY, 1.8, 0, Math.PI * 2);
-      ctx.arc(enemy.x + forwardX - perpX, enemy.y + forwardY - perpY, 1.8, 0, Math.PI * 2);
+      ctx.arc(enemy.x + forwardX + perpX, enemy.y + forwardY + perpY, eyeR, 0, Math.PI * 2);
+      ctx.arc(enemy.x + forwardX - perpX, enemy.y + forwardY - perpY, eyeR, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
