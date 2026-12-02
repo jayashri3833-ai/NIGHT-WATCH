@@ -13,7 +13,7 @@ import { StormSystem } from '../systems/StormSystem.js';
 import { LevelManager } from '../systems/LevelManager.js';
 import { HUDManager } from '../ui/HUDManager.js';
 import { Renderer } from '../render/Renderer.js';
-import { randomRange } from '../utils/math.js';
+import { clamp, distance, randomRange } from '../utils/math.js';
 
 /**
  * Central game coordinator: wires all modules, owns the requestAnimationFrame loop,
@@ -87,6 +87,14 @@ export class Game {
 
     this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
     this.hud.syncStateScreen(this.state.current, this.getSnapshot());
+
+    this._onFirstGesture = () => {
+      this.audio.unlock();
+      window.removeEventListener('pointerdown', this._onFirstGesture);
+      window.removeEventListener('keydown', this._onFirstGesture);
+    };
+    window.addEventListener('pointerdown', this._onFirstGesture, { passive: true });
+    window.addEventListener('keydown', this._onFirstGesture, { passive: true });
   }
 
   start() {
@@ -123,6 +131,17 @@ export class Game {
         this.hud.updateToast(dt);
       }
 
+      const nearCampDist = distance(this.player.x, this.player.y, this.camp.x, this.camp.y);
+      const nearCampRatio = clamp(1 - nearCampDist / 480, 0, 1);
+      const fireRatio = clamp(this.camp.fireLevel / this.camp.maxFireLevel, 0, 1);
+      this.audio.update(dt, {
+        state: this.state.current,
+        stormActive: this.storm.active,
+        bossActive: Boolean(this.enemyController.boss && !this.enemyController.bossDefeated),
+        nearCampRatio,
+        fireRatio,
+      });
+
       this.renderer.render(this.getSnapshot());
       this.input.endFrame();
 
@@ -136,6 +155,10 @@ export class Game {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (this._onFirstGesture) {
+      window.removeEventListener('pointerdown', this._onFirstGesture);
+      window.removeEventListener('keydown', this._onFirstGesture);
     }
     this.input.destroy();
   }
@@ -560,6 +583,9 @@ export class Game {
     if (events.telegraphType) {
       this.audio.playBossTelegraph();
     }
+    if (events.enemyApproaching) {
+      this.audio.playEnemyApproach();
+    }
     if (events.chargeStarted) {
       this.audio.playBossCharge();
       this.cameraShakeTimer = Math.max(this.cameraShakeTimer, 0.55);
@@ -599,7 +625,7 @@ export class Game {
     for (const sound of events.sounds) {
       if (sound === 'shoot') this.audio.playShoot();
       else if (sound === 'emptyClick') this.audio.playEmptyClick();
-      else if (sound === 'lanternToggle') this.audio.playLanternToggle();
+      else if (sound === 'lanternToggle') this.audio.playLanternToggle(this.lighting.isOn);
       else if (sound === 'pickup') this.audio.playPickup();
       else if (sound === 'campAction') {
         this.audio.playCampAction();
@@ -674,6 +700,10 @@ export class Game {
           this.supply.spawnDropAt(enemy.x, enemy.y);
         }
       }
+    }
+
+    if (events.enemyAttacked && !events.playerDamaged) {
+      this.audio.playEnemyAttack();
     }
 
     if (events.playerDamaged) {

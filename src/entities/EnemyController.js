@@ -122,6 +122,7 @@ export class EnemyController {
       flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
       repelDuration: 0,
       repelRewarded: false,
+      approachWarned: false,
     });
   }
 
@@ -321,6 +322,16 @@ export class EnemyController {
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
       enemy.walkPhase += dt * (4.5 + (Math.hypot(enemy.vx, enemy.vy) / Math.max(1, enemy.speed)) * 6.5);
+
+      // Trigger throttled approach sound once when enemy enters camp/player threat perimeter
+      if (!enemy.approachWarned) {
+        const distCamp = distance(enemy.x, enemy.y, camp.x, camp.y);
+        const distPlayer = distance(enemy.x, enemy.y, player.x, player.y);
+        if (distCamp <= 300 || distPlayer <= 250) {
+          enemy.approachWarned = true;
+          bossEvents.enemyApproaching = true;
+        }
+      }
 
       if (enemy.isRetreating || (enemy.isLightStaggered && enemy.inLanternBeam)) {
         enemy.repelDuration = (enemy.repelDuration || 0) + dt;

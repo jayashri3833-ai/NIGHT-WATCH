@@ -145,6 +145,7 @@ export class CollisionSystem {
       kills: [],
       missedShots: 0,
       bossDefeated: false,
+      enemyAttacked: false,
       playerDamaged: false,
       playerDamageAmount: 0,
       campDamaged: false,
@@ -284,6 +285,7 @@ export class CollisionSystem {
           camp.takeDamage(strikeDamage);
           enemy.attackTimer = enemy.attackCooldown;
           enemy.attackAnimTimer = 0.2;
+          events.enemyAttacked = true;
           events.campDamaged = true;
           events.campDamageAmount += strikeDamage;
           if (isBossCharging) {
@@ -301,6 +303,7 @@ export class CollisionSystem {
           const applied = player.takeDamage(strikeDamage);
           enemy.attackTimer = enemy.attackCooldown;
           enemy.attackAnimTimer = 0.2;
+          events.enemyAttacked = true;
           if (applied) {
             events.playerDamaged = true;
             events.playerDamageAmount += strikeDamage;
