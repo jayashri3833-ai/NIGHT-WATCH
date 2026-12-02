@@ -15,6 +15,11 @@ export class Renderer {
     this.lightCanvas.height = CANVAS_HEIGHT;
     this.lightCtx = this.lightCanvas.getContext('2d');
 
+    this.fogCanvas = document.createElement('canvas');
+    this.fogCanvas.width = CANVAS_WIDTH;
+    this.fogCanvas.height = CANVAS_HEIGHT;
+    this.fogCtx = this.fogCanvas.getContext('2d');
+
     this.borderTrees = this._generateBorderTrees();
     this.fireflies = this._generateFireflies(24);
     this.groundPatches = this._generateGroundPatches(46);
@@ -82,9 +87,11 @@ export class Renderer {
     this._drawParticles(ctx, snapshot.particles);
     this._drawBorderForest(ctx);
     this._drawLightingLayer(ctx, snapshot);
+    this._drawDynamicFogLayer(ctx, snapshot);
+    this._drawFogDisturbances(ctx, snapshot);
     this._drawHazardIndicators(ctx, snapshot.hazards);
     this._drawFireflies(ctx, snapshot.camp.flickerPhase);
-    this._drawEnemyEyeGlints(ctx, snapshot.enemies);
+    this._drawEnemyEyeGlints(ctx, snapshot);
     this._drawSupplyPromptsAndFloatingTexts(ctx, snapshot);
     this._drawReticle(ctx, snapshot.mouse, snapshot.lighting);
 
@@ -561,11 +568,15 @@ export class Renderer {
 
   _drawEnemies(ctx, enemies) {
     for (const enemy of enemies) {
+      const vis = clamp(enemy.visibility ?? 1, 0, 1);
+      if (vis < 0.03) continue;
+
       const lungeOffset = enemy.attackAnimTimer > 0
         ? Math.sin((enemy.attackAnimTimer / 0.16) * Math.PI) * 5.5
         : 0;
 
       ctx.save();
+      ctx.globalAlpha = vis;
       ctx.translate(enemy.x, enemy.y);
 
       // Visible light-reaction shimmer ring when illuminated/vulnerable or retreating
@@ -604,16 +615,19 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
 
-      // Health bar if injured
-      if (enemy.hp < enemy.maxHp) {
+      // Health bar if injured and visible
+      if (enemy.hp < enemy.maxHp && vis > 0.35) {
         const w = enemy.radius * 2.1;
         const h = 4;
         const x = enemy.x - w / 2;
         const y = enemy.y - enemy.radius - 10;
+        ctx.save();
+        ctx.globalAlpha = vis;
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.fillRect(x, y, w, h);
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(x, y, w * clamp(enemy.hp / enemy.maxHp, 0, 1), h);
+        ctx.restore();
       }
     }
   }
@@ -880,11 +894,112 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawEnemyEyeGlints(ctx, enemies) {
+  _drawDynamicFogLayer(ctx, snapshot) {
+    const cfg = snapshot.level.getCurrentConfig();
+    if (!cfg.hauntedFog) return;
+
+    const { player, camp, lighting, fogPhase = 0 } = snapshot;
+    const fctx = this.fogCtx;
+
+    fctx.save();
+    fctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Base thick haunted fog blanket
+    const density = cfg.fogDensity ?? 0.72;
+    fctx.fillStyle = `rgba(148, 172, 184, ${(0.24 * density).toFixed(3)})`;
+    fctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Drifting fog banks moving across the forest clearing
+    for (let i = 0; i < 9; i++) {
+      const bandX = ((i * 210 + fogPhase * (18 + (i % 3) * 8)) % (CANVAS_WIDTH + 320)) - 160;
+      const bandY = 85 + ((i * 115) % (CANVAS_HEIGHT - 160)) + Math.sin(fogPhase * 0.7 + i) * 18;
+      const r = 135 + (i % 3) * 35;
+      const g = fctx.createRadialGradient(bandX, bandY, 15, bandX, bandY, r);
+      g.addColorStop(0, 'rgba(186, 208, 218, 0.24)');
+      g.addColorStop(1, 'rgba(186, 208, 218, 0)');
+      fctx.fillStyle = g;
+      fctx.beginPath();
+      fctx.arc(bandX, bandY, r, 0, Math.PI * 2);
+      fctx.fill();
+    }
+
+    // Light parts the fog: punch clearings around campfire, aura, and active lantern beam
+    fctx.globalCompositeOperation = 'destination-out';
+    const fx = camp.fireX ?? camp.x;
+    const fy = camp.fireY ?? camp.y;
+    const campR = camp.getLightRadius() * lighting.getCampFlickerFactor();
+    const cg = fctx.createRadialGradient(fx, fy, 12, fx, fy, campR);
+    cg.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
+    cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    fctx.fillStyle = cg;
+    fctx.beginPath();
+    fctx.arc(fx, fy, campR, 0, Math.PI * 2);
+    fctx.fill();
+
+    const auraR = lighting.getAuraRadius() * 1.15;
+    const ag = fctx.createRadialGradient(player.x, player.y, 8, player.x, player.y, auraR);
+    ag.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
+    ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    fctx.fillStyle = ag;
+    fctx.beginPath();
+    fctx.arc(player.x, player.y, auraR, 0, Math.PI * 2);
+    fctx.fill();
+
+    const cone = lighting.getActiveConeParams();
+    if (cone.active) {
+      const lg = fctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, cone.range * 1.05);
+      lg.addColorStop(0, 'rgba(0, 0, 0, 0.96)');
+      lg.addColorStop(0.75, 'rgba(0, 0, 0, 0.72)');
+      lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      fctx.fillStyle = lg;
+      fctx.beginPath();
+      fctx.moveTo(player.x, player.y);
+      fctx.arc(
+        player.x,
+        player.y,
+        cone.range * 1.05,
+        player.aimAngle - cone.halfAngle,
+        player.aimAngle + cone.halfAngle
+      );
+      fctx.closePath();
+      fctx.fill();
+    }
+
+    fctx.restore();
+    ctx.drawImage(this.fogCanvas, 0, 0);
+  }
+
+  _drawFogDisturbances(ctx, snapshot) {
+    // Fair detection cue for hidden enemies moving through haunted fog
+    const cfg = snapshot.level.getCurrentConfig();
+    if (!cfg.hauntedFog) return;
+
+    ctx.save();
+    for (const enemy of snapshot.enemies) {
+      if (!enemy.isHiddenInFog) continue;
+      const pulse = (Math.sin(enemy.fogRipplePhase) + 1) * 0.5;
+      const r = enemy.radius + 5 + pulse * 14;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.12 + 0.22 * (1 - pulse)).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawEnemyEyeGlints(ctx, snapshot) {
     // Unilluminated enemies outside light reveal faint eerie eyes so the player reads approaching danger.
+    const { enemies, player, camp, level } = snapshot;
+    const isHauntedFog = Boolean(level.getCurrentConfig().hauntedFog);
     ctx.save();
     for (const enemy of enemies) {
       if (enemy.illumination > 0.22) continue;
+      if (isHauntedFog) {
+        const nearPlayer = Math.hypot(enemy.x - player.x, enemy.y - player.y) < 230;
+        const nearCamp = Math.hypot(enemy.x - camp.x, enemy.y - camp.y) < 210;
+        if (!nearPlayer && !nearCamp && (enemy.visibility ?? 0) < 0.12) continue;
+      }
       const cos = Math.cos(enemy.facingAngle);
       const sin = Math.sin(enemy.facingAngle);
       const perpX = -sin * 3.5;

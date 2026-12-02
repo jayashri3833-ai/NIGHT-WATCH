@@ -16,6 +16,7 @@ export class LightingSystem {
     fuel = this.maxFuel,
     powerOutage = false,
     drainMult = 1,
+    visibilityMult = 1,
     blackoutInterval = 17,
     blackoutWarningDuration = 4.0,
     blackoutDuration = 5.5,
@@ -25,8 +26,10 @@ export class LightingSystem {
     this.isFocused = false;
     this.fuel = clamp(fuel, 0, this.maxFuel);
     this.radiusLevelIndex = 1; // 0: LOW, 1: STD, 2: HIGH
-    this.currentAuraRadius = this.isOn ? LANTERN_CONFIG.personalAuraRadius : LANTERN_CONFIG.offAuraRadius;
-    this.currentConeRange = this.isOn ? LANTERN_CONFIG.normalRange : 0;
+    this.visibilityMult = visibilityMult;
+    this.currentAuraRadius =
+      (this.isOn ? LANTERN_CONFIG.personalAuraRadius : LANTERN_CONFIG.offAuraRadius) * visibilityMult;
+    this.currentConeRange = (this.isOn ? LANTERN_CONFIG.normalRange : 0) * visibilityMult;
     this.flickerTimer = 0;
     this.flickerIntensity = 1;
     this.campFlickerFactor = 1;
@@ -58,7 +61,7 @@ export class LightingSystem {
   }
 
   getCampFlickerFactor() {
-    return this.campFlickerFactor;
+    return this.campFlickerFactor * (0.85 + 0.15 * this.visibilityMult);
   }
 
   getModeLabel() {
@@ -231,14 +234,15 @@ export class LightingSystem {
 
     // Smoothly interpolate circular aura & directional beam range toward target mode
     const lanternLit = this.isOn && this.fuel > 0 && !activeBlackout;
-    const targetAura = lanternLit
+    const vis = this.visibilityMult || 1;
+    const targetAura = (lanternLit
       ? LANTERN_CONFIG.personalAuraRadius * (this.isFocused ? 0.92 : levelCfg.auraMult)
       : activeBlackout
         ? 30
-        : LANTERN_CONFIG.offAuraRadius;
-    const targetRange = lanternLit
+        : LANTERN_CONFIG.offAuraRadius) * vis;
+    const targetRange = (lanternLit
       ? (this.isFocused ? LANTERN_CONFIG.focusRange : LANTERN_CONFIG.normalRange * levelCfg.radiusMult)
-      : 0;
+      : 0) * vis;
 
     const blend = 1 - Math.exp(-12 * dt);
     this.currentAuraRadius = lerp(this.currentAuraRadius, targetAura, blend);

@@ -43,6 +43,7 @@ export class Game {
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.fogPhase = 0;
 
     // Presentation modules
     this.renderer = new Renderer(canvas);
@@ -146,6 +147,7 @@ export class Game {
       fuel: cfg.initialLanternFuel ?? LANTERN_CONFIG.maxFuel,
       powerOutage: cfg.powerOutage,
       drainMult: cfg.lanternDrainMult ?? 1,
+      visibilityMult: cfg.visibilityMult ?? 1,
       blackoutInterval: cfg.blackoutInterval ?? 17,
       blackoutWarningDuration: cfg.blackoutWarningDuration ?? 4.0,
       blackoutDuration: cfg.blackoutDuration ?? 5.5,
@@ -160,6 +162,7 @@ export class Game {
     this.particles = [];
     this.floatingTexts = [];
     this.restorePromptShown = false;
+    this.killPromptShown = false;
 
     this.hud.update(this.getSnapshot());
     this.state.transitionTo(GAME_STATES.PLAYING);
@@ -177,6 +180,7 @@ export class Game {
         : this.lighting.fuel,
       powerOutage: cfg.powerOutage,
       drainMult: cfg.lanternDrainMult ?? 1,
+      visibilityMult: cfg.visibilityMult ?? 1,
       blackoutInterval: cfg.blackoutInterval ?? 17,
       blackoutWarningDuration: cfg.blackoutWarningDuration ?? 4.0,
       blackoutDuration: cfg.blackoutDuration ?? 5.5,
@@ -189,6 +193,7 @@ export class Game {
     this.particles = [];
     this.floatingTexts = [];
     this.restorePromptShown = false;
+    this.killPromptShown = false;
     this.player.x = PLAYER_CONFIG.startX;
     this.player.y = PLAYER_CONFIG.startY;
     this.player.vx = 0;
@@ -217,8 +222,13 @@ export class Game {
 
   update(dt) {
     // 1. Update core world timers & systems
+    this.fogPhase += dt;
     const isDefence = this.level.phase === 'DEFENCE';
-    this.level.update(dt);
+    const levelEvents = this.level.update(dt);
+    if (levelEvents?.waveStarted) {
+      this.audio.playOutageWarning();
+      this.hud.showToast(`Wave ${levelEvents.waveStarted.wave} emerging from the fog!`);
+    }
     this.camp.update(dt, isDefence);
     const outageEvents = this.lighting.update(
       dt,
@@ -290,6 +300,15 @@ export class Game {
         if (!this.restorePromptShown) {
           this.restorePromptShown = true;
           this.hud.showToast('Sunrise here! Restore lantern ON (>=25%) to complete the watch!');
+        }
+        return;
+      }
+
+      if (!this.level.areKillsComplete()) {
+        if (!this.killPromptShown) {
+          this.killPromptShown = true;
+          const req = this.level.getCurrentConfig().requiredKills;
+          this.hud.showToast(`Sunrise here! Eliminate ${req - this.level.nightKills} more hostiles!`);
         }
         return;
       }
@@ -478,6 +497,7 @@ export class Game {
       projectiles: this.projectiles,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
+      fogPhase: this.fogPhase,
       hazards: this.hazards.hazards,
       camp: this.camp,
       lighting: this.lighting,

@@ -1,5 +1,5 @@
 import { CANVAS_HEIGHT, CANVAS_WIDTH, ENEMY_TYPES } from '../config.js';
-import { angleBetween, distance, pickWeighted, randomRange } from '../utils/math.js';
+import { angleBetween, distance, lerp, pickWeighted, randomRange } from '../utils/math.js';
 
 /**
  * Manages active enemies, spawning along arena edges, AI steering, and light reaction.
@@ -52,6 +52,9 @@ export class EnemyController {
       isLightStaggered: false,
       isVulnerable: false,
       isRetreating: false,
+      isHiddenInFog: false,
+      visibility: 1,
+      fogRipplePhase: Math.random() * Math.PI * 2,
       flinchSign: this.nextEnemyId % 2 === 0 ? 1 : -1,
     });
   }
@@ -102,6 +105,7 @@ export class EnemyController {
 
   update(dt, levelManager, player, camp, lighting) {
     const levelCfg = levelManager.getCurrentConfig();
+    const waveCfg = levelManager.getActiveWaveConfig();
     const nightNumber = levelManager.getNightNumber();
 
     // Spawn initial opposing pair for multi-threat levels (e.g. Level 2: Double Trouble)
@@ -117,18 +121,38 @@ export class EnemyController {
       this.spawnEnemy('crawler', sideB);
     }
 
+    // Spawn wave bursts from multiple edges (e.g. Level 4: The Haunted Forest)
+    const maxConcurrent = waveCfg.maxConcurrent || levelCfg.maxConcurrent;
+    if (levelManager.canSpawnEnemies()) {
+      const waveBurst = levelManager.consumeWaveBurst();
+      if (waveBurst > 0) {
+        const startSide = Math.floor(Math.random() * 4);
+        for (let b = 0; b < waveBurst && this.enemies.length < maxConcurrent; b++) {
+          const nextType = pickWeighted(waveCfg.weights || levelCfg.weights) || 'stalker';
+          this.spawnEnemy(nextType, (startSide + b) % 4);
+        }
+      }
+    }
+
     // Spawn enemies only during DEFENCE phase and within concurrent cap.
+    const needsUrgentKillSpawn =
+      levelCfg.requiredKills &&
+      levelManager.isNightComplete() &&
+      !levelManager.areKillsComplete() &&
+      this.enemies.length === 0;
+
     if (
       levelManager.canSpawnEnemies() &&
-      this.enemies.length < levelCfg.maxConcurrent &&
-      levelManager.consumeSpawnReady(dt)
+      this.enemies.length < maxConcurrent &&
+      (needsUrgentKillSpawn || levelManager.consumeSpawnReady(dt))
     ) {
-      const nextType = pickWeighted(levelCfg.weights) || 'stalker';
+      const nextType = pickWeighted(waveCfg.weights || levelCfg.weights) || 'stalker';
       this.spawnEnemy(nextType);
     }
 
     const isEasyFirstNight = nightNumber === 1;
     const isBlackout = lighting.isBlackout();
+    const isHauntedFog = Boolean(levelCfg.hauntedFog);
 
     for (const enemy of this.enemies) {
       enemy.illumination = lighting.getIlluminationAt(enemy.x, enemy.y, player, camp);
@@ -137,6 +161,18 @@ export class EnemyController {
       enemy.isVulnerable = enemy.inLanternBeam || enemy.illumination >= 0.35;
       enemy.isRetreating = false;
       enemy.isEnragedInDark = isBlackout || (lighting.outageEnabled && enemy.illumination < 0.25);
+      enemy.fogRipplePhase += dt * 4.4;
+
+      if (isHauntedFog) {
+        const revealed = enemy.inLanternBeam || enemy.illumination >= 0.28;
+        const targetVis = revealed ? 1 : 0;
+        const visRate = revealed ? 14 : 6.5;
+        enemy.visibility = lerp(enemy.visibility, targetVis, 1 - Math.exp(-visRate * dt));
+        enemy.isHiddenInFog = enemy.visibility < 0.32;
+      } else {
+        enemy.visibility = 1;
+        enemy.isHiddenInFog = false;
+      }
 
       const cooldownRate = enemy.isEnragedInDark ? 1.45 : 1;
       if (enemy.attackTimer > 0) enemy.attackTimer = Math.max(0, enemy.attackTimer - dt * cooldownRate);

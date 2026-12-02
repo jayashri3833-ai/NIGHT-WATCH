@@ -229,9 +229,11 @@ export class CollisionSystem {
         const enemy = enemies[eIdx];
         if (this.circleIntersects(proj.x, proj.y, proj.radius, enemy.x, enemy.y, enemy.radius)) {
           const hitAngle = Math.atan2(proj.vy, proj.vx);
-          // Tactical lighting modifier: targets in deep shadow resist damage; illuminated targets become vulnerable
+          // Tactical lighting modifier: hidden/dark targets resist damage; illuminated targets become vulnerable
           let damageMult = 1;
-          if (enemy.illumination < 0.25 && !enemy.isVulnerable) {
+          if (enemy.isHiddenInFog) {
+            damageMult = 0.55;
+          } else if (enemy.illumination < 0.25 && !enemy.isVulnerable) {
             damageMult = 0.65;
           } else if (lighting?.isFocused && enemy.inLanternBeam) {
             damageMult = 1.4;

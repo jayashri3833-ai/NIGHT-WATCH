@@ -84,6 +84,26 @@ export class LevelManager {
     this.learningStage = 0;
     this.learningMoveDist = 0;
     this.campExplainTimer = 0;
+    this.currentWaveIndex = 0;
+    this.pendingWaveBurst = cfg.waves?.[0]?.burst || cfg.initialSpawnBurst || 0;
+  }
+
+  getActiveWaveConfig() {
+    const cfg = this.getCurrentConfig();
+    if (!cfg.waves || cfg.waves.length === 0) return cfg;
+    return cfg.waves[clamp(this.currentWaveIndex, 0, cfg.waves.length - 1)];
+  }
+
+  consumeWaveBurst() {
+    const burst = this.pendingWaveBurst || 0;
+    this.pendingWaveBurst = 0;
+    return burst;
+  }
+
+  areKillsComplete() {
+    const cfg = this.getCurrentConfig();
+    if (!cfg.requiredKills) return true;
+    return this.nightKills >= cfg.requiredKills;
   }
 
   markNightCleared() {
@@ -191,6 +211,21 @@ export class LevelManager {
       };
     }
 
+    if (cfg.waves && cfg.requiredKills) {
+      const waveNum = this.currentWaveIndex + 1;
+      const totalWaves = cfg.waves.length;
+      if (this.isNightComplete() && !this.areKillsComplete()) {
+        return {
+          stepTag: `FINAL CLEAR • ${this.nightKills}/${cfg.requiredKills}`,
+          text: `Eliminate remaining fog threats (${this.nightKills}/${cfg.requiredKills}) to complete the night!`,
+        };
+      }
+      return {
+        stepTag: `WAVE ${waveNum}/${totalWaves} • KILLS ${this.nightKills}/${cfg.requiredKills}`,
+        text: cfg.objective || cfg.description,
+      };
+    }
+
     return {
       stepTag: `NIGHT ${cfg.night}`,
       text: cfg.objective || cfg.description || 'Protect the camp until sunrise',
@@ -198,15 +233,28 @@ export class LevelManager {
   }
 
   update(dt) {
-    if (this.phase !== 'DEFENCE') return;
+    if (this.phase !== 'DEFENCE') return { waveStarted: null };
     const cfg = this.getCurrentConfig();
     this.nightElapsed = Math.min(cfg.duration, this.nightElapsed + dt);
+
+    let waveStarted = null;
+    if (cfg.waves && this.currentWaveIndex + 1 < cfg.waves.length) {
+      const nextWave = cfg.waves[this.currentWaveIndex + 1];
+      if (this.nightElapsed >= nextWave.startAt) {
+        this.currentWaveIndex += 1;
+        this.pendingWaveBurst = nextWave.burst || 2;
+        this.spawnTimer = Math.min(this.spawnTimer, 0.5);
+        waveStarted = nextWave;
+      }
+    }
+    return { waveStarted };
   }
 
   consumeSpawnReady(dt) {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = this.getCurrentConfig().spawnInterval;
+      const waveCfg = this.getActiveWaveConfig();
+      this.spawnTimer = waveCfg.spawnInterval || this.getCurrentConfig().spawnInterval;
       return true;
     }
     return false;
